@@ -33,6 +33,7 @@ type MessageRendererProps = {
    * The string or rendermime bundle to render.
    */
   message: IMessageContent;
+  renderAsText?: boolean;
   /**
    * The promise to resolve when the message is rendered.
    */
@@ -54,9 +55,7 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
   const { message } = props;
   const { model, rmRegistry } = useChatContext();
   const renderAsText =
-    !message.mime_model &&
-    !message.sender.bot &&
-    model.user?.username === message.sender.username;
+    props.renderAsText && !message.mime_model && !message.sender.bot;
 
   // The rendered content, return by the mime renderer.
   const [renderedContent, setRenderedContent] = useState<HTMLElement | null>(
@@ -72,6 +71,8 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
 
   useEffect(() => {
     if (renderAsText) {
+      setRenderedContent(null);
+      setCodeToolbarDefns([]);
       props.rendered.resolve();
       return;
     }
@@ -134,7 +135,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
         });
       }
       await renderer.renderModel(mimeModel);
-
       // The effect has been cleaned up while rendering, the renderer is not owned
       // by anybody anymore.
       if (cancelled) {

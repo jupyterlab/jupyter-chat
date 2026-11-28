@@ -42,6 +42,8 @@ export function ChatMessages(): JSX.Element {
   const [showDeleted, setShowDeleted] = useState<boolean>(
     model.config.showDeleted ?? false
   );
+  const [renderOwnMessagesAsPlainText, setRenderOwnMessagesAsPlainText] =
+    useState(model.config.renderOwnMessagesAsPlainText ?? false);
 
   /**
    * Effect: fetch history and config on initial render
@@ -138,16 +140,17 @@ export function ChatMessages(): JSX.Element {
    */
   useEffect(() => {
     function handleConfigChange(_: IChatModel, config: IConfig) {
-      if (config.showDeleted !== showDeleted) {
-        setShowDeleted(config.showDeleted ?? false);
-      }
+      setShowDeleted(config.showDeleted ?? false);
+      setRenderOwnMessagesAsPlainText(
+        config.renderOwnMessagesAsPlainText ?? false
+      );
     }
     model.configChanged.connect(handleConfigChange);
 
     return () => {
       model.configChanged.disconnect(handleConfigChange);
     };
-  }, [model, showDeleted]);
+  }, [model]);
 
   /**
    * Observe the messages to update the current viewport and the unread messages.
@@ -262,7 +265,11 @@ export function ChatMessages(): JSX.Element {
                 {messagePreambleRegistry && (
                   <MessagePreambleComponent message={message} />
                 )}
-                <ChatMessage message={message} index={index} />
+                <ChatMessage
+                  message={message}
+                  index={index}
+                  renderAsText={renderOwnMessagesAsPlainText && isCurrentUser}
+                />
                 {messageFooterRegistry && (
                   <MessageFooterComponent message={message} />
                 )}
