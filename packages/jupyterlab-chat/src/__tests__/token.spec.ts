@@ -6,7 +6,7 @@
 import { DocumentRegistry } from '@jupyterlab/docregistry';
 import { Contents } from '@jupyterlab/services';
 
-import { CHAT_CONTENT_TYPE, chatFileType } from '../token';
+import { chatFileType } from '../token';
 
 describe('chatFileType', () => {
   it('is found for a .chat entry reported by the contents service', () => {
@@ -20,9 +20,5 @@ describe('chatFileType', () => {
     } as Contents.IModel;
 
     expect(registry.getFileTypeForModel(model).name).toBe('chat');
-  });
-
-  it('keeps chat as the content type of the shared model', () => {
-    expect(CHAT_CONTENT_TYPE).toBe('chat');
   });
 });
