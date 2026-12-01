@@ -129,4 +129,3 @@ describe('AttachmentPreviewList', () => {
     expect(updatedElement).toBe(initialElement);
   });
 });
-
