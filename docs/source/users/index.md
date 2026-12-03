@@ -125,6 +125,12 @@ These settings includes:
   Whether to send a message using Shift-Enter instead of Enter.\
   Default: false
 
+- **renderOwnMessagesAsPlainText**
+
+  Render my messages as plain text.\
+  Preserve line breaks and indentation and wrap long lines in your chat messages.\
+  Default: false
+
 - **stackMessages**
 
   Whether or not to stack consecutive messages from same user.\

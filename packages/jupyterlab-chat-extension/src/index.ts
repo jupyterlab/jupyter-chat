@@ -334,6 +334,9 @@ const chatConfig: JupyterFrontEndPlugin<IWidgetConfig> = {
           sendWithShiftEnter: setting.get('sendWithShiftEnter')
             .composite as boolean,
           stackMessages: setting.get('stackMessages').composite as boolean,
+          renderOwnMessagesAsPlainText: setting.get(
+            'renderOwnMessagesAsPlainText'
+          ).composite as boolean,
           unreadNotifications: setting.get('unreadNotifications')
             .composite as boolean,
           enableCodeToolbar: setting.get('enableCodeToolbar')

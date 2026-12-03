@@ -28,6 +28,7 @@ type ChatMessageProps = {
    * The index of the message in the list.
    */
   index: number;
+  renderAsText?: boolean;
 };
 
 /**
@@ -180,6 +181,7 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
       ) : (
         <MessageRenderer
           message={message}
+          renderAsText={props.renderAsText}
           edit={canEdit ? startEdition : undefined}
           delete={canDelete ? () => deleteMessage(message.id) : undefined}
           rendered={renderedDelegate}
