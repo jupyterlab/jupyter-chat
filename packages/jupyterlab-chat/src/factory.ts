@@ -11,7 +11,7 @@ import { ISignal, Signal } from '@lumino/signaling';
 import { LabChatModel } from './model';
 import { LabChatPanel } from './widget';
 import { YChat } from './ychat';
-import { ILabChatConfig, IWidgetConfig } from './token';
+import { CHAT_CONTENT_TYPE, ILabChatConfig, IWidgetConfig } from './token';
 
 /**
  * The object provided by the chatDocument extension.
@@ -142,7 +142,7 @@ export class LabChatModelFactory
    * @returns The content type
    */
   get contentType(): Contents.ContentType {
-    return 'chat';
+    return CHAT_CONTENT_TYPE;
   }
 
   /**
