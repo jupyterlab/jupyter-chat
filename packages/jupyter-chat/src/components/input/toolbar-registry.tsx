@@ -2,11 +2,8 @@
  * Copyright (c) Jupyter Development Team.
  * Distributed under the terms of the Modified BSD License.
  */
-import { ReactWidget } from '@jupyterlab/ui-components';
 import { Token } from '@lumino/coreutils';
 import { ISignal, Signal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
-import { Theme, ThemeProvider } from '@mui/material/styles';
 import * as React from 'react';
 
 import {
@@ -15,14 +12,16 @@ import {
   SaveEditButton,
   SendButton
 } from './buttons';
-import { Chat } from '../chat';
-import { ChatReactContext } from '../../context';
-import { IInputModel } from '../../input-model';
-import { IChatCommandRegistry } from '../../registers';
-import { IChatModel } from '../../model';
+import { InputToolbar } from './toolbar-factories';
 
 /**
  * The toolbar registry interface.
+ *
+ * @deprecated Use the JupyterLab toolbar customization instead: declare the
+ * items in a plugin schema under `jupyter.lab.toolbars` (`ChatInput` or
+ * `ChatInputPinned`), and register custom widgets with
+ * `IToolbarWidgetRegistry.addFactory()`.
+ * See {@link IInputToolbarFactories}.
  */
 export interface IInputToolbarRegistry {
   /**
@@ -61,6 +60,9 @@ export interface IInputToolbarRegistry {
 
 /**
  * The toolbar registry implementation.
+ *
+ * @deprecated Use the JupyterLab toolbar customization instead.
+ * See {@link IInputToolbarRegistry}.
  */
 export class InputToolbarRegistry implements IInputToolbarRegistry {
   /**
@@ -151,6 +153,10 @@ export class InputToolbarRegistry implements IInputToolbarRegistry {
   private _itemsChanged = new Signal<this, void>(this);
 }
 
+/**
+ * @deprecated Use the JupyterLab toolbar customization instead.
+ * See {@link IInputToolbarRegistry}.
+ */
 export namespace InputToolbarRegistry {
   /**
    * The toolbar item interface.
@@ -158,6 +164,8 @@ export namespace InputToolbarRegistry {
    * Items must provide either `createWidget` (preferred) or the deprecated
    * `element` React component. The registry normalizes `element` into a
    * `createWidget` factory at registration time.
+   *
+   * @deprecated Use the JupyterLab toolbar customization instead.
    */
   export interface IToolbarItem {
     /**
@@ -191,74 +199,36 @@ export namespace InputToolbarRegistry {
 
   /**
    * The toolbar item properties, send to the button.
+   *
+   * @deprecated Use {@link InputToolbar.IToolbarItemProps} instead.
    */
-  export interface IToolbarItemProps {
-    /**
-     * The input model of the input component including the button.
-     */
-    model: IInputModel;
-    /**
-     * Chat command registry. Should be used by the "Send" button to run
-     * `onSubmit()` on all command providers before sending the message.
-     */
-    chatCommandRegistry?: IChatCommandRegistry;
-    /**
-     * The chat model. Provides access to messages, writers, and other chat state.
-     */
-    chatModel?: IChatModel;
-    /**
-     * Whether the input is in edit mode (editing an existing message).
-     * Defaults to false (new message mode).
-     */
-    edit?: boolean;
-  }
+  export type IToolbarItemProps = InputToolbar.IToolbarItemProps;
 
   /**
-   * Context passed to a {@link ToolbarItemFactory}. Extends the React props
-   * with the Lumino/React bridges that a React widget needs (MUI theme and
-   * the shared chat context) so factory authors can build either plain Lumino
-   * widgets or React widgets rooted outside of the host component tree.
+   * Context passed to a {@link ToolbarItemFactory}.
+   *
+   * @deprecated Use {@link InputToolbar.IToolbarItemContext} instead.
    */
-  export interface IToolbarItemContext extends IToolbarItemProps {
-    /**
-     * The MUI theme in effect when the host chat was last rendered.
-     */
-    theme: Theme;
-    /**
-     * The chat context exposed to React descendants of the host chat.
-     */
-    chatContext: Chat.IChatProps;
-  }
+  export type IToolbarItemContext = InputToolbar.IToolbarItemContext;
 
   /**
-   * Factory signature for a toolbar item: produces the Lumino widget to
-   * insert into the toolbar from the current host context.
+   * Factory signature for a toolbar item.
+   *
+   * @deprecated Use {@link InputToolbar.ToolbarItemFactory} instead.
    */
-  export type ToolbarItemFactory = (context: IToolbarItemContext) => Widget;
+  export type ToolbarItemFactory = InputToolbar.ToolbarItemFactory;
 
   /**
-   * Wrap a React component (receiving {@link IToolbarItemProps}) into a
-   * {@link ToolbarItemFactory}. The resulting widget hosts the component
-   * under the MUI theme and chat context so that hooks like
-   * `useChatContext()` keep working across the Lumino widget boundary.
+   * Wrap a React component into a {@link ToolbarItemFactory}.
+   *
+   * @deprecated Use {@link InputToolbar.createReactToolbarItem} instead.
    */
-  export function createReactToolbarItem(
-    Comp: React.FunctionComponent<IToolbarItemProps>
-  ): ToolbarItemFactory {
-    return context => {
-      const { theme, chatContext, ...props } = context;
-      return ReactWidget.create(
-        <ThemeProvider theme={theme}>
-          <ChatReactContext.Provider value={chatContext}>
-            <Comp {...props} />
-          </ChatReactContext.Provider>
-        </ThemeProvider>
-      );
-    };
-  }
+  export const createReactToolbarItem = InputToolbar.createReactToolbarItem;
 
   /**
    * The default toolbar registry if none is provided.
+   *
+   * @deprecated Use the JupyterLab toolbar customization instead.
    */
   export function defaultToolbarRegistry(): InputToolbarRegistry {
     const registry = new InputToolbarRegistry();
@@ -287,6 +257,8 @@ export namespace InputToolbarRegistry {
 /**
  * A factory interface for creating a new Input Toolbar Registry
  * for each Chat Panel.
+ *
+ * @deprecated Use {@link IInputToolbarFactories} instead.
  */
 export interface IInputToolbarRegistryFactory {
   /**
@@ -297,6 +269,8 @@ export interface IInputToolbarRegistryFactory {
 
 /**
  * The token of the factory to create an input toolbar registry.
+ *
+ * @deprecated Use {@link IInputToolbarFactories} instead.
  */
 export const IInputToolbarRegistryFactory =
   new Token<IInputToolbarRegistryFactory>(

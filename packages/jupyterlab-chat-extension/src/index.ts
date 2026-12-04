@@ -25,8 +25,15 @@ import {
   chatIcon,
   readIcon,
   injectAreaArg,
+  AttachButton,
+  CancelButton,
+  IInputToolbarFactories,
   IInputToolbarRegistryFactory,
-  MultiChatPanel
+  InputToolbar,
+  InputToolbarContextWidget,
+  MultiChatPanel,
+  SaveEditButton,
+  SendButton
 } from '@jupyter/chat';
 import { ICollaborativeContentProvider } from '@jupyter/collaborative-drive';
 import {
@@ -63,6 +70,8 @@ import {
   IChatFactory,
   IChatToolbarFactory,
   IMultiChatPanel,
+  INPUT_PINNED_TOOLBAR_FACTORY,
+  INPUT_TOOLBAR_FACTORY,
   ISelectionWatcherToken,
   IWelcomeMessage,
   IWidgetConfig,
@@ -93,6 +102,8 @@ const pluginIds = {
   chatTracker: 'jupyterlab-chat-extension:tracker',
   docFactories: 'jupyterlab-chat-extension:factory',
   footerRegistry: 'jupyterlab-chat-extension:footer-registry',
+  inputPinnedToolbar: 'jupyterlab-chat-extension:input-pinned-toolbar',
+  inputToolbar: 'jupyterlab-chat-extension:input-toolbar',
   inputToolbarFactory: 'jupyterlab-chat-extension:input-toolbar-factory',
   preambleRegistry: 'jupyterlab-chat-extension:preamble-registry',
   selectionWatcher: 'jupyterlab-chat-extension:selection-watcher',
@@ -421,6 +432,7 @@ const docFactories: JupyterFrontEndPlugin<ChatWidgetFactory> = {
     IChatToolbarFactory,
     ICollaborativeContentProvider,
     IDefaultFileBrowser,
+    IInputToolbarFactories,
     IInputToolbarRegistryFactory,
     IMessageFooterRegistry,
     IMessagePreambleRegistry,
@@ -441,6 +453,7 @@ const docFactories: JupyterFrontEndPlugin<ChatWidgetFactory> = {
     toolbarFactory: ChatToolbarFactory | null,
     drive: ICollaborativeContentProvider | null,
     filebrowser: IDefaultFileBrowser | null,
+    inputToolbarFactories: IInputToolbarFactories | null,
     inputToolbarFactory: IInputToolbarRegistryFactory | null,
     messageFooterRegistry: IMessageFooterRegistry | null,
     messagePreambleRegistry: IMessagePreambleRegistry | null,
@@ -518,6 +531,7 @@ const docFactories: JupyterFrontEndPlugin<ChatWidgetFactory> = {
       translator,
       chatCommandRegistry: chatCommandRegistry ?? undefined,
       attachmentOpenerRegistry: attachmentOpenerRegistry ?? undefined,
+      inputToolbarFactories: inputToolbarFactories ?? undefined,
       inputToolbarFactory: inputToolbarFactory ?? undefined,
       messageFooterRegistry: messageFooterRegistry ?? undefined,
       messagePreambleRegistry: messagePreambleRegistry ?? undefined,
@@ -1315,6 +1329,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
     IAttachmentOpenerRegistry,
     IChatCommandRegistry,
     IChatToolbarFactory,
+    IInputToolbarFactories,
     IInputToolbarRegistryFactory,
     ILayoutRestorer,
     IMessageFooterRegistry,
@@ -1333,6 +1348,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
     attachmentOpenerRegistry: IAttachmentOpenerRegistry | null,
     chatCommandRegistry: IChatCommandRegistry | null,
     chatToolbarFactory: ChatToolbarFactory | null,
+    inputToolbarFactories: IInputToolbarFactories | null,
     inputToolbarFactory: IInputToolbarRegistryFactory | null,
     restorer: ILayoutRestorer | null,
     messageFooterRegistry: IMessageFooterRegistry | null,
@@ -1387,6 +1403,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
       },
       chatCommandRegistry: chatCommandRegistry ?? undefined,
       attachmentOpenerRegistry: attachmentOpenerRegistry ?? undefined,
+      inputToolbarFactories: inputToolbarFactories ?? undefined,
       inputToolbarFactory: inputToolbarFactory ?? undefined,
       messageFooterRegistry: messageFooterRegistry ?? undefined,
       messagePreambleRegistry: messagePreambleRegistry ?? undefined,
@@ -1509,7 +1526,85 @@ const selectionWatcher: JupyterFrontEndPlugin<ISelectionWatcher> = {
 };
 
 /**
- * Extension providing the input toolbar registry.
+ * Extension providing the input toolbar factories, customizable from the
+ * settings (`jupyter.lab.toolbars`) and the toolbar widget registry.
+ */
+const inputToolbars: JupyterFrontEndPlugin<IInputToolbarFactories | null> = {
+  id: pluginIds.inputToolbar,
+  description: 'The chat input toolbar factories.',
+  autoStart: true,
+  provides: IInputToolbarFactories,
+  optional: [ISettingRegistry, IToolbarWidgetRegistry, ITranslator],
+  activate: (
+    app: JupyterFrontEnd,
+    settingRegistry: ISettingRegistry | null,
+    toolbarRegistry: IToolbarWidgetRegistry | null,
+    translator_: ITranslator | null
+  ): IInputToolbarFactories | null => {
+    if (!settingRegistry || !toolbarRegistry) {
+      return null;
+    }
+    const translator = translator_ ?? nullTranslator;
+
+    // Register the built-in items, declared in the schemas.
+    const builtins: [
+      string,
+      string,
+      Parameters<typeof InputToolbar.createReactToolbarItem>[0]
+    ][] = [
+      [INPUT_TOOLBAR_FACTORY, 'attach', AttachButton],
+      [INPUT_TOOLBAR_FACTORY, 'cancel', CancelButton],
+      [INPUT_PINNED_TOOLBAR_FACTORY, 'saveEdit', SaveEditButton],
+      [INPUT_PINNED_TOOLBAR_FACTORY, 'send', SendButton]
+    ];
+    for (const [factoryName, name, component] of builtins) {
+      const createItem = InputToolbar.createReactToolbarItem(component);
+      toolbarRegistry.addFactory(factoryName, name, (main: Widget) =>
+        main instanceof InputToolbarContextWidget
+          ? createItem(main.context)
+          : new Widget()
+      );
+    }
+
+    return {
+      toolbar: createToolbarFactory(
+        toolbarRegistry,
+        settingRegistry,
+        INPUT_TOOLBAR_FACTORY,
+        pluginIds.inputToolbar,
+        translator
+      ),
+      pinnedToolbar: createToolbarFactory(
+        toolbarRegistry,
+        settingRegistry,
+        INPUT_PINNED_TOOLBAR_FACTORY,
+        pluginIds.inputPinnedToolbar,
+        translator
+      )
+    };
+  }
+};
+
+/**
+ * Extension owning the settings of the pinned input toolbar.
+ *
+ * JupyterLab only loads the settings of existing plugins, the toolbar factory
+ * itself is created by the `inputToolbars` plugin.
+ */
+const inputPinnedToolbar: JupyterFrontEndPlugin<void> = {
+  id: pluginIds.inputPinnedToolbar,
+  description: 'The settings of the chat input pinned toolbar.',
+  autoStart: true,
+  activate: (): void => {
+    // Nothing to do, this plugin only owns the settings schema.
+  }
+};
+
+/**
+ * Extension providing the input toolbar registry (deprecated).
+ *
+ * The registry is empty when the input toolbar factories are available, as
+ * they provide the built-in items.
  */
 const inputToolbarFactory: JupyterFrontEndPlugin<IInputToolbarRegistryFactory> =
   {
@@ -1517,10 +1612,16 @@ const inputToolbarFactory: JupyterFrontEndPlugin<IInputToolbarRegistryFactory> =
     description: 'The input toolbar registry plugin.',
     autoStart: true,
     provides: IInputToolbarRegistryFactory,
-    activate: (app: JupyterFrontEnd): IInputToolbarRegistryFactory => {
+    optional: [IInputToolbarFactories],
+    activate: (
+      app: JupyterFrontEnd,
+      inputToolbarFactories: IInputToolbarFactories | null
+    ): IInputToolbarRegistryFactory => {
       return {
         create() {
-          return InputToolbarRegistry.defaultToolbarRegistry();
+          return inputToolbarFactories
+            ? new InputToolbarRegistry()
+            : InputToolbarRegistry.defaultToolbarRegistry();
         }
       };
     }
@@ -1563,7 +1664,9 @@ export default [
   chatTracker,
   docFactories,
   footerRegistry,
+  inputPinnedToolbar,
   inputToolbarFactory,
+  inputToolbars,
   preambleRegistry,
   selectionWatcher,
   emojiCommandsPlugin,

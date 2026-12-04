@@ -3,6 +3,7 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
+import { ToolbarRegistry } from '@jupyterlab/apputils';
 import { ReactiveToolbar, Toolbar } from '@jupyterlab/ui-components';
 import { MessageLoop } from '@lumino/messaging';
 import { Panel, Widget } from '@lumino/widgets';
@@ -18,7 +19,12 @@ import { useTheme } from '@mui/material/styles';
 import clsx from 'clsx';
 import React, { useEffect, useRef, useState } from 'react';
 
-import { InputToolbarRegistry } from './toolbar-registry';
+import {
+  InputToolbar,
+  InputToolbarContextWidget,
+  InputToolbarFactory
+} from './toolbar-factories';
+import { IInputToolbarRegistry } from './toolbar-registry';
 import { submitInputMessage } from './submit-message';
 import { useChatCommands } from './use-chat-commands';
 import { AttachmentPreviewList } from '../attachments';
@@ -35,7 +41,12 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
   const { model } = props;
   const trans = useTranslator();
   const chatContext = useChatContext();
-  const { area, chatCommandRegistry, inputToolbarRegistry } = chatContext;
+  const {
+    area,
+    chatCommandRegistry,
+    inputToolbarRegistry,
+    inputToolbarFactories
+  } = chatContext;
   const chatModel = chatContext.model;
   const theme = useTheme();
 
@@ -56,9 +67,7 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
 
   const toolbarsContainerRef = useRef<HTMLDivElement>(null);
   const reactiveToolbarRef = useRef<ReactiveToolbar | null>(null);
-  const reactiveToolbarItemsRef = useRef<Map<string, Widget>>(new Map());
   const pinnedToolbarRef = useRef<Toolbar | null>(null);
-  const pinnedToolbarItemsRef = useRef<Map<string, Widget>>(new Map());
 
   /**
    * Auto-focus the input when the component is first mounted.
@@ -161,8 +170,6 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
 
     return () => {
       resizeObserver.disconnect();
-      reactiveToolbarItemsRef.current = new Map();
-      pinnedToolbarItemsRef.current = new Map();
       // React may have already removed the host DOM node by the time this
       // cleanup runs, which would make Widget.detach (called from dispose())
       // throw. Clear the attached flag in that case so dispose() is a no-op
@@ -177,9 +184,9 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
   }, []);
 
   /**
-   * Sync both toolbars with the registry on every `itemsChanged`. Pinned items
-   * go into the pinned toolbar (fixed slot, never overflows); unpinned items go
-   * into the ReactiveToolbar.
+   * Fill both toolbars from the JupyterLab toolbar factories: the main one
+   * goes into the ReactiveToolbar, the pinned one into the fixed slot (never
+   * overflows).
    */
   useEffect(() => {
     const reactiveToolbar = reactiveToolbarRef.current;
@@ -188,93 +195,42 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
       return;
     }
 
-    // Rebuild the items, to change the theme if necessary.
-    for (const widget of reactiveToolbarItemsRef.current.values()) {
-      widget.dispose();
-    }
-    reactiveToolbarItemsRef.current.clear();
-    for (const widget of pinnedToolbarItemsRef.current.values()) {
-      widget.dispose();
-    }
-    pinnedToolbarItemsRef.current.clear();
-
-    const sync = () => {
-      const entries = Array.from(inputToolbarRegistry?.items ?? []);
-      const context: InputToolbarRegistry.IToolbarItemContext = {
-        model,
-        chatCommandRegistry,
-        chatModel,
-        edit: props.edit,
-        theme,
-        chatContext
-      };
-
-      const toolbarEntries = entries.filter(([, item]) => !item.pinned);
-      const pinnedEntries = entries.filter(([, item]) => item.pinned);
-      let visibilityChanged = false;
-
-      // Dispose removed widgets, create missing ones, and sync visibility.
-      // Existing widgets are reused in place, no re-creation on reorder.
-      const reconcile = (
-        widgets: Map<string, Widget>,
-        slotEntries: typeof entries,
-        toolbar: Toolbar
-      ) => {
-        const nextNames = new Set(slotEntries.map(([name]) => name));
-        for (const [name, widget] of widgets) {
-          if (!nextNames.has(name)) {
-            widget.dispose();
-            widgets.delete(name);
-          }
-        }
-        slotEntries.forEach(([name, item], idx) => {
-          const hidden = item.hidden ?? false;
-          const existing = widgets.get(name);
-          if (existing) {
-            if (existing.isHidden !== hidden) {
-              existing.setHidden(hidden);
-              visibilityChanged = true;
-            }
-            return;
-          }
-          if (!item.createWidget) {
-            return;
-          }
-          const widget = item.createWidget(context);
-          widget.setHidden(hidden);
-          widgets.set(name, widget);
-          toolbar.insertItem(idx, name, widget);
-        });
-      };
-
-      reconcile(
-        reactiveToolbarItemsRef.current,
-        toolbarEntries,
-        reactiveToolbar
-      );
-      reconcile(pinnedToolbarItemsRef.current, pinnedEntries, pinnedToolbar);
-
-      // Toggling a child's visibility doesn't trigger the toolbar's own
-      // resize path, so overflow would stay stale. Nudge it manually.
-      if (visibilityChanged) {
-        const width = reactiveToolbar.node.clientWidth;
-        const height = reactiveToolbar.node.clientHeight;
-        if (width > 0) {
-          MessageLoop.sendMessage(
-            reactiveToolbar,
-            new Widget.ResizeMessage(width, height)
-          );
-        }
-      }
+    const context: InputToolbar.IToolbarItemContext = {
+      model,
+      chatCommandRegistry,
+      chatModel,
+      edit: props.edit,
+      theme,
+      chatContext
     };
 
-    sync();
-    inputToolbarRegistry?.itemsChanged.connect(sync);
+    // The factories create new widgets for this input, and stop updating
+    // their lists when the context widget is disposed.
+    const contextWidget = new InputToolbarContextWidget(context);
+    const lists = {
+      toolbar: inputToolbarFactories?.toolbar?.(contextWidget) ?? [],
+      pinnedToolbar: inputToolbarFactories?.pinnedToolbar?.(contextWidget) ?? []
+    };
+
+    // TODO: when the deprecated input toolbar registry is removed, replace
+    // `lists` and this call with (plus disposing the toolbars children on
+    // cleanup):
+    //   setToolbar(contextWidget, factories.toolbar, reactiveToolbar);
+    //   setToolbar(contextWidget, factories.pinnedToolbar, pinnedToolbar);
+    const stopSync = Private.syncToolbarsWithRegistry({
+      registry: inputToolbarRegistry,
+      lists,
+      context,
+      reactiveToolbar,
+      pinnedToolbar
+    });
 
     return () => {
-      inputToolbarRegistry?.itemsChanged.disconnect(sync);
+      // Rebuild the items on the next run, to change the theme if necessary.
+      stopSync();
+      contextWidget.dispose();
     };
-  }, [inputToolbarRegistry, theme]);
+  }, [inputToolbarRegistry, inputToolbarFactories, theme]);
 
   const inputExists = !!input.trim();
 
@@ -501,5 +457,204 @@ export namespace ChatInput {
      * Defaults to false (new message mode).
      */
     edit?: boolean;
+  }
+}
+
+namespace Private {
+  /**
+   * The options of {@link syncToolbarsWithRegistry}.
+   */
+  export interface ISyncOptions {
+    /**
+     * The deprecated input toolbar registry.
+     */
+    registry?: IInputToolbarRegistry;
+    /**
+     * The items created by the JupyterLab toolbar factories for this input.
+     */
+    lists: {
+      toolbar: InputToolbarFactoryItems;
+      pinnedToolbar: InputToolbarFactoryItems;
+    };
+    /**
+     * The context of the input, used to create the registry widgets.
+     */
+    context: InputToolbar.IToolbarItemContext;
+    /**
+     * The main toolbar.
+     */
+    reactiveToolbar: ReactiveToolbar;
+    /**
+     * The pinned toolbar.
+     */
+    pinnedToolbar: Toolbar;
+  }
+
+  type InputToolbarFactoryItems = ReturnType<InputToolbarFactory>;
+
+  /**
+   * Sync both toolbars with their two sources, and keep them in sync until
+   * the returned function is called (which also disposes the widgets).
+   *
+   * - the input toolbar registry: pinned items go into the pinned toolbar,
+   *   unpinned items go into the ReactiveToolbar.
+   * - the JupyterLab toolbar factories (one per toolbar), whose items are
+   *   added after the registry ones, and take precedence over registry items
+   *   with the same name.
+   *
+   * @deprecated Only needed while the input toolbar registry coexists with
+   * the JupyterLab toolbar factories. To be replaced with `setToolbar()` from
+   * `@jupyterlab/apputils` when the registry is removed.
+   */
+  export function syncToolbarsWithRegistry(options: ISyncOptions): () => void {
+    const { registry, lists, context, reactiveToolbar, pinnedToolbar } =
+      options;
+
+    // The widgets currently in each toolbar, keyed by item name.
+    const reactiveWidgets = new Map<string, Widget>();
+    const pinnedWidgets = new Map<string, Widget>();
+
+    const sync = () => {
+      const factoryItems = {
+        toolbar: Array.from(lists.toolbar),
+        pinnedToolbar: Array.from(lists.pinnedToolbar)
+      };
+      const factoryNames = new Set(
+        [...factoryItems.toolbar, ...factoryItems.pinnedToolbar].map(
+          item => item.name
+        )
+      );
+      const entries = Array.from(registry?.items ?? []).filter(
+        ([name]) => !factoryNames.has(name)
+      );
+      let visibilityChanged = false;
+
+      const toSlots = (
+        pinned: boolean,
+        items: ToolbarRegistry.IToolbarItem[]
+      ): ISlot[] => [
+        ...entries
+          .filter(([, item]) => !!item.pinned === pinned)
+          .map(([name, item]) => ({
+            name,
+            hidden: item.hidden ?? false,
+            createWidget: item.createWidget
+          })),
+        ...items.map(item => ({ name: item.name, widget: item.widget }))
+      ];
+
+      // Dispose removed widgets, create missing ones, and sync visibility.
+      // Existing widgets are reused in place, no re-creation on reorder.
+      const reconcile = (
+        widgets: Map<string, Widget>,
+        slots: ISlot[],
+        toolbar: Toolbar
+      ) => {
+        const next = new Map(slots.map(slot => [slot.name, slot]));
+        for (const [name, widget] of widgets) {
+          const slot = next.get(name);
+          // Removed, or replaced by a new widget from a factory list.
+          if (!slot || (slot.widget && slot.widget !== widget)) {
+            widget.dispose();
+            widgets.delete(name);
+          }
+        }
+        let index = 0;
+        for (const slot of slots) {
+          const existing = widgets.get(slot.name);
+          if (existing) {
+            if (
+              slot.hidden !== undefined &&
+              existing.isHidden !== slot.hidden
+            ) {
+              existing.setHidden(slot.hidden);
+              visibilityChanged = true;
+            }
+            index++;
+            continue;
+          }
+          const widget = slot.widget ?? slot.createWidget?.(context);
+          if (!widget) {
+            continue;
+          }
+          if (slot.hidden !== undefined) {
+            widget.setHidden(slot.hidden);
+          }
+          widgets.set(slot.name, widget);
+          toolbar.insertItem(index, slot.name, widget);
+          index++;
+        }
+      };
+
+      reconcile(
+        reactiveWidgets,
+        toSlots(false, factoryItems.toolbar),
+        reactiveToolbar
+      );
+      reconcile(
+        pinnedWidgets,
+        toSlots(true, factoryItems.pinnedToolbar),
+        pinnedToolbar
+      );
+
+      // Toggling a child's visibility doesn't trigger the toolbar's own
+      // resize path, so overflow would stay stale. Nudge it manually.
+      if (visibilityChanged) {
+        const width = reactiveToolbar.node.clientWidth;
+        const height = reactiveToolbar.node.clientHeight;
+        if (width > 0) {
+          MessageLoop.sendMessage(
+            reactiveToolbar,
+            new Widget.ResizeMessage(width, height)
+          );
+        }
+      }
+    };
+
+    sync();
+    registry?.itemsChanged.connect(sync);
+    for (const list of Object.values(lists)) {
+      if (!Array.isArray(list)) {
+        list.changed.connect(sync);
+      }
+    }
+
+    return () => {
+      registry?.itemsChanged.disconnect(sync);
+      for (const list of Object.values(lists)) {
+        if (!Array.isArray(list)) {
+          list.changed.disconnect(sync);
+        }
+      }
+      for (const widget of [
+        ...reactiveWidgets.values(),
+        ...pinnedWidgets.values()
+      ]) {
+        widget.dispose();
+      }
+    };
+  }
+
+  /**
+   * An item to display in a toolbar, either created from the registry or
+   * provided by a toolbar factory.
+   */
+  interface ISlot {
+    /**
+     * The item name.
+     */
+    name: string;
+    /**
+     * The visibility, managed by the registry only.
+     */
+    hidden?: boolean;
+    /**
+     * The widget already created by a toolbar factory.
+     */
+    widget?: Widget;
+    /**
+     * The widget factory from the registry.
+     */
+    createWidget?: InputToolbar.ToolbarItemFactory;
   }
 }

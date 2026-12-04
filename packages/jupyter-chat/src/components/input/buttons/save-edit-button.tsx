@@ -6,7 +6,7 @@
 import CheckIcon from '@mui/icons-material/Check';
 import React, { useEffect, useState } from 'react';
 
-import { InputToolbarRegistry } from '../toolbar-registry';
+import { InputToolbar } from '../toolbar-factories';
 import { submitInputMessage } from '../submit-message';
 import { TooltippedIconButton } from '../../mui-extras';
 import { useTranslator } from '../../../context';
@@ -17,7 +17,7 @@ const SAVE_EDIT_BUTTON_CLASS = 'jp-chat-save-edit-button';
  * The save edit button.
  */
 export function SaveEditButton(
-  props: InputToolbarRegistry.IToolbarItemProps
+  props: InputToolbar.IToolbarItemProps
 ): JSX.Element {
   const { model, chatCommandRegistry, edit } = props;
   const trans = useTranslator();
