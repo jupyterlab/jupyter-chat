@@ -16,7 +16,14 @@
   position: relative;
 }
 
-.jp-chat-rendered-message {
+/*
+ * Rendered markdown and HTML need their own horizontal scroll: JupyterLab
+ * (>= 4.6.7) sets 'contain: layout' on them when untrusted, which prevents
+ * their overflow from being scrollable from an ancestor. The other renderers
+ * (text, images, JSON...) scroll in the rendered message container.
+ */
+.jp-chat-rendered-message,
+.jp-chat-rendered-message .jp-RenderedHTMLCommon {
   overflow-x: auto;
 }
 
