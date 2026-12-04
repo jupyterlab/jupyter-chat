@@ -36,7 +36,7 @@ test.describe('#placeholder', () => {
       await expect(placeholder).toBeVisible();
     });
 
-    test('should show the hint to create a new chat', async ({ page }) => {
+    test('should show the button to create a new chat', async ({ page }) => {
       const panel = await openSidePanel(page);
       const hint = panel.locator('.jp-chat-placeholder-hint');
       await expect(hint).toBeVisible();
@@ -48,6 +48,9 @@ test.describe('#placeholder', () => {
       const panel = await openSidePanel(page);
       const items = panel.locator('.jp-chat-placeholder-chat-item');
       await expect(items).toHaveCount(0);
+      await expect(panel.locator('.jp-chat-placeholder > h3')).toHaveText(
+        'There is no chat available yet, create a new one'
+      );
     });
   });
 
@@ -72,6 +75,10 @@ test.describe('#placeholder', () => {
       const panel = await openSidePanel(page);
       const item = panel.getByRole('button', { name: CHAT_NAME });
       await expect(item).toHaveCount(1);
+      await expect(panel.locator('.jp-chat-placeholder > h3')).toHaveText(
+        'Pick a chat'
+      );
+      await expect(panel.locator('.jp-chat-placeholder-hint')).toHaveCount(0);
     });
 
     test('should list multiple chat files sorted alphabetically', async ({

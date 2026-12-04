@@ -197,6 +197,71 @@ describe('MultiChatPanel', () => {
     });
   });
 
+  describe('panel toolbar visibility', () => {
+    const createPanel = async (
+      chatNames: { [name: string]: string },
+      options: Partial<MultiChatPanel.IOptions> = {}
+    ): Promise<MultiChatPanel> => {
+      const panel = new MultiChatPanel({
+        rmRegistry,
+        createModel: jest.fn().mockResolvedValue({}),
+        getChatNames: jest.fn().mockResolvedValue(chatNames),
+        ...options
+      });
+      await (panel as any)._updateChatList();
+      return panel;
+    };
+
+    it('should hide the toolbar with the default placeholder and no chat', async () => {
+      const panel = await createPanel({});
+      expect(panel.toolbar.isHidden).toBe(true);
+      panel.dispose();
+    });
+
+    it('should show the toolbar with the default placeholder and chats', async () => {
+      const panel = await createPanel({ chat: 'chat.chat' });
+      expect(panel.toolbar.isHidden).toBe(false);
+      panel.dispose();
+    });
+
+    it('should show the toolbar when a chat is opened', async () => {
+      const panel = await createPanel({});
+      panel.open({ model: new MockChatModel(), displayName: 'test-chat' });
+      expect(panel.toolbar.isHidden).toBe(false);
+      panel.dispose();
+    });
+
+    it('should update the toolbar when the chat list changes', async () => {
+      const getChatNames = jest.fn().mockResolvedValue({});
+      const panel = await createPanel({}, { getChatNames });
+      expect(panel.toolbar.isHidden).toBe(true);
+
+      // A chat file is created.
+      getChatNames.mockResolvedValue({ chat: 'chat.chat' });
+      await (panel as any)._updateChatList();
+      expect(panel.toolbar.isHidden).toBe(false);
+
+      // The chat file is deleted.
+      getChatNames.mockResolvedValue({});
+      await (panel as any)._updateChatList();
+      expect(panel.toolbar.isHidden).toBe(true);
+      panel.dispose();
+    });
+
+    it('should show the toolbar with a custom placeholder', async () => {
+      const panel = await createPanel(
+        {},
+        {
+          placeholderFactory: {
+            create: jest.fn().mockReturnValue(new Widget())
+          }
+        }
+      );
+      expect(panel.toolbar.isHidden).toBe(false);
+      panel.dispose();
+    });
+  });
+
   describe('side panel toolbar', () => {
     it('should include the responsive toolbar opener for overflow actions', async () => {
       const panel = new MultiChatPanel({ rmRegistry });

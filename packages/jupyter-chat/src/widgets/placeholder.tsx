@@ -49,7 +49,8 @@ export namespace Placeholder {
      */
     open: (name: string) => Promise<void>;
     /**
-     * A callback to create and open a new chat.
+     * A callback to create and open a new chat. When provided, a button to
+     * create a chat is displayed if no chat is available.
      */
     onCreate?: () => Promise<void>;
     /**
@@ -90,8 +91,12 @@ const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
 
   return (
     <div className="jp-chat-placeholder">
-      <h3>{trans.__('No chat opened')}</h3>
-      {props.onCreate && (
+      <h3>
+        {names.length > 0
+          ? trans.__('Pick a chat')
+          : trans.__('There is no chat available yet, create a new one')}
+      </h3>
+      {names.length === 0 && props.onCreate && (
         <div className="jp-chat-placeholder-hint">
           <ToolbarButtonComponent
             label={trans.__('New chat')}
@@ -104,7 +109,6 @@ const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
       )}
       {names.length > 0 && (
         <div className="jp-chat-placeholder-list">
-          <p>{trans.__('Open an existing chat:')}</p>
           {names.map(name => (
             <div key={name}>
               <button
