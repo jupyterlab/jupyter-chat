@@ -58,6 +58,19 @@ export const IChatToolbarFactory = new Token<ChatToolbarFactory>(
 );
 
 /**
+ * The toolbar factory name of the main (reactive) input toolbar, to be used in
+ * `jupyter.lab.toolbars` and in `IToolbarWidgetRegistry.addFactory()`.
+ */
+export const INPUT_TOOLBAR_FACTORY = 'ChatInput';
+
+/**
+ * The toolbar factory name of the pinned input toolbar (never overflowing),
+ * to be used in `jupyter.lab.toolbars` and in
+ * `IToolbarWidgetRegistry.addFactory()`.
+ */
+export const INPUT_PINNED_TOOLBAR_FACTORY = 'ChatInputPinned';
+
+/**
  * The interface for the lab chat model, extending IChatModel with
  * Yjs-backed shared document access and message conversion.
  */
