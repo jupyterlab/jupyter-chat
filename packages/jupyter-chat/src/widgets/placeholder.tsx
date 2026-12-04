@@ -93,7 +93,7 @@ const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
     <div className="jp-chat-placeholder">
       <h3>
         {names.length > 0
-          ? trans.__('Pick a chat')
+          ? trans.__('No chat open, pick one')
           : trans.__('There is no chat available yet, create a new one')}
       </h3>
       {names.length === 0 && props.onCreate && (
