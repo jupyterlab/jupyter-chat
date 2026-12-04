@@ -76,7 +76,7 @@ test.describe('#placeholder', () => {
       const item = panel.getByRole('button', { name: CHAT_NAME });
       await expect(item).toHaveCount(1);
       await expect(panel.locator('.jp-chat-placeholder > h3')).toHaveText(
-        'Pick a chat'
+        'No chat open, pick one'
       );
       await expect(panel.locator('.jp-chat-placeholder-hint')).toHaveCount(0);
     });
