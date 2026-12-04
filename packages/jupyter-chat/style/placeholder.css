@@ -4,7 +4,8 @@
  */
 
 .jp-chat-placeholder {
-  text-align: center;
+  margin: 5px;
+  text-align: left;
   color: var(--jp-content-font-color2);
 }
 
