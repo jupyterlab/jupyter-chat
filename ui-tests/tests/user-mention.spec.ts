@@ -98,8 +98,8 @@ test.describe('#user-mention', collaborativeOnly, () => {
 
     const message = chatPanel.locator('.jp-chat-messages-container').nth(0);
     await expect(message).toBeAttached();
-    expect(message.locator('.jp-chat-mention')).toBeAttached();
-    expect(message.locator('.jp-chat-mention')).toContainText('@jovyan_2');
+    expect(message.locator('.jupyter-chat-mention')).toBeAttached();
+    expect(message.locator('.jupyter-chat-mention')).toContainText('@jovyan_2');
   });
 
   test('should not be case sensitive', async ({ page }) => {
@@ -218,6 +218,6 @@ test.describe('#bot-mention', () => {
 
     const message = chatPanel.locator('.jp-chat-message').last();
     await expect(message).toContainText('hi @Bot-Agent');
-    await expect(message.locator('.jp-chat-mention')).toHaveCount(0);
+    await expect(message.locator('.jupyter-chat-mention')).toHaveCount(0);
   });
 });
