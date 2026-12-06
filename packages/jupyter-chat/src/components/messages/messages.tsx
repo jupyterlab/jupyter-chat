@@ -37,10 +37,21 @@ export function ChatMessages(): JSX.Element {
   } = useChatContext();
 
   const [messages, setMessages] = useState<IMessage[]>(model.messages);
+  const [announcement, setAnnouncement] = useState<string>('');
   const refMsgBox = useRef<HTMLDivElement>(null);
   const [allRendered, setAllRendered] = useState<boolean>(false);
   const [showDeleted, setShowDeleted] = useState<boolean>(
     model.config.showDeleted ?? false
+  );
+  const seenMessageIdsRef = useRef<Set<string>>(
+    new Set(model.messages.map(m => m.id))
+  );
+  const announcedMessageIdsRef = useRef<Set<string>>(
+    new Set(model.messages.map(m => m.id))
+  );
+  const pendingBySenderRef = useRef<Map<string, string>>(new Map());
+  const prevWritersRef = useRef<Set<string>>(
+    new Set(model.writers.map(w => w.user.username))
   );
 
   /**
@@ -53,11 +64,15 @@ export function ChatMessages(): JSX.Element {
       }
       model
         .getHistory()
-        .then(history =>
+        .then(history => {
+          history.messages.forEach(message => {
+            seenMessageIdsRef.current.add(message.id);
+            announcedMessageIdsRef.current.add(message.id);
+          });
           setMessages(
             history.messages.map(message => new Message({ ...message }))
-          )
-        )
+          );
+        })
         .catch(e => console.error(e));
     }
 
@@ -77,17 +92,83 @@ export function ChatMessages(): JSX.Element {
    * the user was at the bottom and we should follow.
    */
   useEffect(() => {
+    function getSenderName(message: IMessage): string {
+      return (
+        message.sender.display_name ||
+        message.sender.name ||
+        message.sender.username
+      );
+    }
+
+    function announceMessage(message: IMessage) {
+      if (
+        message.deleted ||
+        announcedMessageIdsRef.current.has(message.id) ||
+        message.sender.username === model.user?.username
+      ) {
+        announcedMessageIdsRef.current.add(message.id);
+        return;
+      }
+      announcedMessageIdsRef.current.add(message.id);
+      setAnnouncement(`${getSenderName(message)}: ${message.body}`);
+    }
+
     function handleChatEvents() {
       const viewport = model.messagesInViewport ?? [];
       const prevLastIdx = model.messages.length - 2;
       shouldScrollRef.current =
         prevLastIdx < 0 || viewport.includes(prevLastIdx);
+
+      const activeWriters = new Set(model.writers.map(w => w.user.username));
+      for (const message of model.messages) {
+        if (seenMessageIdsRef.current.has(message.id)) {
+          continue;
+        }
+        seenMessageIdsRef.current.add(message.id);
+        if (
+          message.deleted ||
+          message.sender.username === model.user?.username
+        ) {
+          announcedMessageIdsRef.current.add(message.id);
+          continue;
+        }
+        if (activeWriters.has(message.sender.username)) {
+          pendingBySenderRef.current.set(message.sender.username, message.id);
+        } else {
+          announceMessage(message);
+        }
+      }
+
       setMessages([...model.messages]);
     }
+
+    function handleWritersChanged(
+      _: IChatModel,
+      writers: IChatModel.IWriter[]
+    ) {
+      const nextWriters = new Set(writers.map(w => w.user.username));
+      for (const prevWriter of prevWritersRef.current) {
+        if (nextWriters.has(prevWriter)) {
+          continue;
+        }
+        const pendingId = pendingBySenderRef.current.get(prevWriter);
+        if (pendingId !== undefined) {
+          pendingBySenderRef.current.delete(prevWriter);
+          const pendingMsg = model.messages.find(m => m.id === pendingId);
+          if (pendingMsg) {
+            announceMessage(pendingMsg);
+          }
+        }
+      }
+      prevWritersRef.current = nextWriters;
+    }
+
     model.messagesUpdated.connect(handleChatEvents);
+    model.writersChanged?.connect(handleWritersChanged);
 
     return () => {
       model.messagesUpdated.disconnect(handleChatEvents);
+      model.writersChanged?.disconnect(handleWritersChanged);
     };
   }, [model]);
 
@@ -231,6 +312,8 @@ export function ChatMessages(): JSX.Element {
           }}
           ref={refMsgBox}
           className={clsx(MESSAGES_BOX_CLASS)}
+          role="log"
+          aria-live="off"
         >
           {/* Filter the deleted message if user don't expect to see it. */}
           {visibleMessages.map(({ message, index }) => {
@@ -271,6 +354,24 @@ export function ChatMessages(): JSX.Element {
           })}
         </Box>
       </ScrollContainer>
+      <Box
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        sx={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          padding: 0,
+          margin: '-1px',
+          overflow: 'hidden',
+          clip: 'rect(0, 0, 0, 0)',
+          whiteSpace: 'nowrap',
+          border: 0
+        }}
+      >
+        {announcement}
+      </Box>
       <Navigation refMsgBox={refMsgBox} allRendered={allRendered} />
     </>
   );
