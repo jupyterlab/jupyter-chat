@@ -4,9 +4,12 @@
 - custom sender (frontend agent / bot) is auto-registered on first send
 - mime_model updates are applied and broadcast
 """
+import hashlib
 import json
 import logging
 from types import SimpleNamespace
+
+from jupyter_server.services.contents.filemanager import FileContentsManager
 
 from jupyterlab_chat.models import User
 from jupyterlab_chat.websocket_handler import WSChatHandler
@@ -187,3 +190,101 @@ def test_update_message_without_mime_model_leaves_existing(tmp_path):
 
     stored = model.get_message("m1")
     assert stored.mime_model == {"data": {"text/plain": "original"}}
+
+
+def test_new_message_save_broadcasts_disk_matching_hash(tmp_path):
+    """Saving a message writes disk bytes whose hash matches FileContentsManager."""
+    model, client, handler = _setup(tmp_path)
+    (tmp_path / "chat.chat").write_text("{}")
+
+    handler._handle_new_message(ClientSendMessage(id="m1", body="hello"), model)
+
+    saved_frames = _frames_of(client, "saved")
+    assert len(saved_frames) == 1
+    frame = saved_frames[0]
+
+    cm = FileContentsManager(root_dir=str(tmp_path))
+    disk_model = cm.get("chat.chat", content=False, require_hash=True)
+    assert frame["hash"] == disk_model["hash"]
+    assert frame["hash_algorithm"] == disk_model["hash_algorithm"]
+    assert model.last_saved_hash == disk_model["hash"]
+
+
+def test_ws_model_supports_custom_hash_algorithm(tmp_path):
+    """WsChatModel respects the configured ContentsManager hash algorithm."""
+    model = WsChatModel(path="chat.chat", root_dir=tmp_path, hash_algorithm="sha512")
+    client = _FakeClient()
+    handler = _HandlerStub(model, client)
+
+    handler._handle_new_message(ClientSendMessage(id="m1", body="hello"), model)
+
+    saved_frames = _frames_of(client, "saved")
+    expected = hashlib.sha512((tmp_path / "chat.chat").read_bytes()).hexdigest()
+    assert saved_frames == [
+        {
+            "type": "server",
+            "action": "saved",
+            "hash": expected,
+            "hash_algorithm": "sha512",
+        }
+    ]
+
+
+def test_connection_frame_includes_saved_hash_only_after_save(tmp_path):
+    """WSChatHandler.open sends saved_hash only once WsChatModel has saved."""
+    from typing import Any
+
+    from jupyterlab_chat.chat_manager import ChatManager
+
+    cm = FileContentsManager(root_dir=str(tmp_path))
+    cm.hash_algorithm = "sha512"
+    settings: dict[str, Any] = {"server_root_dir": str(tmp_path), "chats_by_id": {}}
+    serverapp: Any = SimpleNamespace(
+        web_app=SimpleNamespace(settings=settings),
+        contents_manager=cm,
+    )
+    manager = ChatManager(serverapp=serverapp, rtc_enabled=False, start_scanner=False)
+
+    (tmp_path / "chat.chat").write_text("{}")
+
+    class _OpenHandler(WSChatHandler):
+        def __init__(self):
+            self.initialize()
+            self.written: list[str] = []
+
+        @property
+        def settings(self):
+            return {**settings, "chat_manager": manager}
+
+        @property  # type: ignore[misc]
+        def current_user(self):
+            return _ALICE
+
+        @property
+        def log(self):
+            return logging.getLogger("test")
+
+        def write_message(self, message, binary=False):  # type: ignore[override]
+            self.written.append(str(message))
+
+    h1 = _OpenHandler()
+    h1.open("chat.chat")
+
+    conn1 = json.loads(h1.written[0])
+    assert conn1["action"] == "connection"
+    assert "saved_hash" not in conn1
+
+    # Now persist a message on the server; a subsequent client sees saved_hash.
+    model = manager.ws_open("chat.chat")
+    assert model.hash_algorithm == "sha512"
+    h1._handle_new_message(ClientSendMessage(id="m1", body="hi"), model)
+
+    h2 = _OpenHandler()
+    h2.open("chat.chat")
+
+    conn_frames = [
+        json.loads(m) for m in h2.written if json.loads(m).get("action") == "connection"
+    ]
+    assert len(conn_frames) == 1
+    assert conn_frames[0]["saved_hash"] == model.last_saved_hash
+    assert conn_frames[0]["hash_algorithm"] == "sha512"

@@ -292,10 +292,15 @@ class ChatManager(LoggingConfigurable):
         existing = self._model_for_path(path)
         if isinstance(existing, WsChatModel):
             return existing
+        contents_manager = getattr(self._serverapp, "contents_manager", None)
+        hash_algorithm = getattr(contents_manager, "hash_algorithm", "sha256")
+        if not isinstance(hash_algorithm, str) or not hash_algorithm:
+            hash_algorithm = "sha256"
         model = WsChatModel(
             path=path,
             root_dir=self._root_dir,
             event_logger=self._event_logger,
+            hash_algorithm=hash_algorithm,
         )
         model.load_from_file()
         chat_id = model.get_id()

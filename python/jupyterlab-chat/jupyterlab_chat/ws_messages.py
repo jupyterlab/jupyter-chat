@@ -22,6 +22,7 @@ discriminated by two fields:
                         | ServerUsersMessage       # action="users"
                         | ServerMetadataMessage    # action="metadata"
                         | ServerWritingMessage     # action="writing"
+                        | ServerSavedMessage       # action="saved"
 
 The frontend mirrors this union in ``packages/jupyterlab-chat/src/ws-messages.ts``;
 the two definitions must stay in sync.
@@ -93,6 +94,8 @@ class ServerConnectionMessage:
     user: dict[str, Any]
     messages: list[dict]
     users: dict[str, dict]
+    saved_hash: str | None = None
+    hash_algorithm: str | None = None
     type: Literal["server"] = SERVER
     action: Literal["connection"] = "connection"
 
@@ -137,12 +140,23 @@ class ServerWritingMessage:
     action: Literal["writing"] = "writing"
 
 
+@dataclass
+class ServerSavedMessage:
+    """Notification that the server persisted the ``.chat`` file to disk."""
+
+    hash: str
+    hash_algorithm: str = "sha256"
+    type: Literal["server"] = SERVER
+    action: Literal["saved"] = "saved"
+
+
 ServerChatWsMessage = (
     ServerConnectionMessage
     | ServerMessageMessage
     | ServerUsersMessage
     | ServerMetadataMessage
     | ServerWritingMessage
+    | ServerSavedMessage
 )
 
 ChatWsMessage = ClientChatWsMessage | ServerChatWsMessage
