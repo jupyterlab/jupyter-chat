@@ -33,6 +33,7 @@ type MessageRendererProps = {
    * The string or rendermime bundle to render.
    */
   message: IMessageContent;
+  renderAsText?: boolean;
   /**
    * The promise to resolve when the message is rendered.
    */
@@ -53,14 +54,13 @@ type MessageRendererProps = {
 function MessageRendererBase(props: MessageRendererProps): JSX.Element {
   const { message } = props;
   const { model, rmRegistry } = useChatContext();
+  const renderAsText =
+    props.renderAsText && !message.mime_model && !message.sender.bot;
 
   // The rendered content, return by the mime renderer.
   const [renderedContent, setRenderedContent] = useState<HTMLElement | null>(
     null
   );
-
-  // Allow edition only on text messages.
-  const [canEdit, setCanEdit] = useState<boolean>(false);
 
   const [isOutputArea, setIsOutputArea] = useState<boolean>(false);
 
@@ -70,6 +70,12 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
   >([]);
 
   useEffect(() => {
+    if (renderAsText) {
+      setRenderedContent(null);
+      setCodeToolbarDefns([]);
+      props.rendered.resolve();
+      return;
+    }
     let cancelled = false;
     let renderer: IRenderMime.IRenderer | null = null;
 
@@ -79,7 +85,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
 
       // Create the renderer and the mime model.
       if (message.mime_model) {
-        setCanEdit(false);
         // This is a mime bundle.
         let mimeContent = message.mime_model;
         let preferred = rmRegistry.preferredMimeType(
@@ -117,9 +122,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
 
         mimeModel = rmRegistry.createModel(mimeContent);
       } else {
-        // Allow editing content for text messages.
-        setCanEdit(true);
-
         // Improve users display in markdown content.
         let mdStr = message.body;
         message.mentions?.forEach(user => {
@@ -133,7 +135,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
         });
       }
       await renderer.renderModel(mimeModel);
-
       // The effect has been cleaned up while rendering, the renderer is not owned
       // by anybody anymore.
       if (cancelled) {
@@ -189,31 +190,46 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
         renderer = null;
       }
     };
-  }, [message.body, message.mime_model, message.mentions, rmRegistry]);
+  }, [
+    message.body,
+    message.mime_model,
+    message.mentions,
+    model,
+    props.rendered,
+    renderAsText,
+    rmRegistry
+  ]);
 
   return (
     <>
-      {renderedContent && (
-        <div
-          className={`${RENDERED_CLASS}${isOutputArea ? ` ${OUTPUT_AREA_CLASS}` : ''}`}
-          ref={node => node && node.replaceChildren(renderedContent)}
-        />
+      {renderAsText ? (
+        <div className={`${RENDERED_CLASS} jp-chat-plain-text-message`}>
+          {message.body}
+        </div>
+      ) : (
+        renderedContent && (
+          <div
+            className={`${RENDERED_CLASS}${isOutputArea ? ` ${OUTPUT_AREA_CLASS}` : ''}`}
+            ref={node => node && node.replaceChildren(renderedContent)}
+          />
+        )
       )}
       <MessageToolbar
-        edit={canEdit ? props.edit : undefined}
+        edit={message.mime_model ? undefined : props.edit}
         delete={props.delete}
       />
       {
         // Render a `CodeToolbar` element underneath each code block.
         // We use ReactDOM.createPortal() so each `CodeToolbar` element is able
         // to use the context in the main React tree.
-        codeToolbarDefns.map(codeToolbarDefn => {
-          const [codeToolbarRoot, codeToolbarProps] = codeToolbarDefn;
-          return createPortal(
-            <CodeToolbar {...codeToolbarProps} />,
-            codeToolbarRoot
-          );
-        })
+        !renderAsText &&
+          codeToolbarDefns.map(codeToolbarDefn => {
+            const [codeToolbarRoot, codeToolbarProps] = codeToolbarDefn;
+            return createPortal(
+              <CodeToolbar {...codeToolbarProps} />,
+              codeToolbarRoot
+            );
+          })
       }
     </>
   );

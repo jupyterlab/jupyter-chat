@@ -174,6 +174,10 @@ interface IConfig {
    */
   sendWithShiftEnter?: boolean;
   /**
+   * Whether to render the current user's text messages as plain text
+   */
+  renderOwnMessagesAsPlainText?: boolean;
+  /**
    * Last read message (no use yet).
    */
   lastRead?: number;
