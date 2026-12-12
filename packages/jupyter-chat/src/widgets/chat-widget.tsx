@@ -92,6 +92,9 @@ export class ChatWidget extends ReactWidget {
 
   /**
    * Get the input toolbar registry (if it has been provided when creating the widget).
+   *
+   * @deprecated The input toolbar registry is replaced by the JupyterLab
+   * toolbar customization (see `IInputToolbarFactories`).
    */
   get inputToolbarRegistry(): IInputToolbarRegistry | undefined {
     return this._chatOptions.inputToolbarRegistry;

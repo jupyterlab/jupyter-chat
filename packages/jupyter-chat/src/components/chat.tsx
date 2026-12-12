@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   ChatInput,
+  IInputToolbarFactories,
   IInputToolbarRegistry,
   InputToolbarRegistry
 } from './input';
@@ -63,9 +64,12 @@ export function ChatBody(props: Chat.IChatProps): JSX.Element {
   const contextValue = useMemo(
     () => ({
       ...props,
+      // When toolbar factories are provided, they bring the default items.
       inputToolbarRegistry:
         props.inputToolbarRegistry ??
-        InputToolbarRegistry.defaultToolbarRegistry()
+        (props.inputToolbarFactories
+          ? new InputToolbarRegistry()
+          : InputToolbarRegistry.defaultToolbarRegistry())
     }),
     [props]
   );
@@ -165,8 +169,16 @@ export namespace Chat {
     attachmentOpenerRegistry?: IAttachmentOpenerRegistry;
     /**
      * The input toolbar registry
+     *
+     * @deprecated Use `inputToolbarFactories` instead.
      */
     inputToolbarRegistry?: IInputToolbarRegistry;
+    /**
+     * The input toolbar factories (JupyterLab toolbar customization).
+     * Their items are added after the registry ones in each toolbar, and take
+     * precedence over registry items with the same name.
+     */
+    inputToolbarFactories?: IInputToolbarFactories;
     /**
      * The footer registry.
      */
