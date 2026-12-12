@@ -68,12 +68,23 @@ export const IChatToolbarFactory = new Token<ChatToolbarFactory>(
 );
 
 /**
+ * The last file revision persisted by the WebSocket chat server.
+ */
+export interface IServerSavedRevision {
+  hash: string;
+  hashAlgorithm?: string;
+}
+
+/**
  * The interface for the lab chat model, extending IChatModel with
  * Yjs-backed shared document access and message conversion.
  */
 export interface ILabChatModel extends IChatModel {
   readonly sharedModel: YChat;
   toYMessage(msg: IMessageContent): IYmessage;
+  readonly collaborative?: boolean;
+  readonly serverSavedRevision?: IServerSavedRevision | null;
+  setServerSavedRevision?(revision: IServerSavedRevision | null): void;
 }
 
 /**

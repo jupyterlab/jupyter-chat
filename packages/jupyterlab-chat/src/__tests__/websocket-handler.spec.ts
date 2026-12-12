@@ -235,4 +235,42 @@ describe('WebSocketHandler._handleMessage', () => {
       );
     });
   });
+
+  describe('connection and saved frames', () => {
+    it('syncs chat id and optional saved_hash from connection frame', async () => {
+      dispatch(handler, {
+        action: 'connection',
+        client_id: 'client-1',
+        id: 'server-chat-id',
+        user: TEST_USER,
+        messages: [],
+        users: { [TEST_USER.username]: TEST_USER },
+        saved_hash: 'hash-conn',
+        hash_algorithm: 'sha256'
+      });
+      await handler.ready;
+
+      expect(model.sharedModel.id).toBe('server-chat-id');
+      expect(model.sharedModel.getSource().metadata).toMatchObject({
+        id: 'server-chat-id'
+      });
+      expect(model.serverSavedRevision).toEqual({
+        hash: 'hash-conn',
+        hashAlgorithm: 'sha256'
+      });
+    });
+
+    it('updates serverSavedRevision on saved frames', () => {
+      dispatch(handler, {
+        action: 'saved',
+        hash: 'hash-msg-1',
+        hash_algorithm: 'sha256'
+      });
+
+      expect(model.serverSavedRevision).toEqual({
+        hash: 'hash-msg-1',
+        hashAlgorithm: 'sha256'
+      });
+    });
+  });
 });
