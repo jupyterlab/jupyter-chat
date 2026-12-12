@@ -74,7 +74,9 @@ export function replaceMentionToSpan(content: string, user: IUser): string {
     return content;
   }
   const mention = '@' + user.mention_name;
-  const regex = new RegExp(mention, 'g');
+  // Match the whole mention only, not the start of a longer one (@Dan in @Daniel).
+  const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`${escaped}(?![\\p{L}\\p{N}_-])`, 'gu');
   const mentionEl = `<span class="${MENTION_CLASS}"> ${mention} </span>`;
   return content.replace(regex, mentionEl);
 }
