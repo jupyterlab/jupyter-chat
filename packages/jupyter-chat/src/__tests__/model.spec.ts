@@ -175,6 +175,16 @@ describe('test chat model', () => {
       model.config = { showDeleted: false };
       expect(model.messages[2].stacked).toBe(false);
     });
+
+    it('should emit messagesAdded with inserted messages', () => {
+      const model = new MockChatModel();
+      const added: string[][] = [];
+      model.messagesAdded.connect((_, inserted) => {
+        added.push(inserted.map(m => m.id));
+      });
+      model.messagesInserted(0, messages);
+      expect(added).toEqual([['m1', 'm2', 'm3']]);
+    });
   });
 
   describe('model config', () => {
