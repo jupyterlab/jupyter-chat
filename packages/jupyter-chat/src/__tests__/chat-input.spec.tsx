@@ -15,7 +15,8 @@ import { createRoot, Root } from 'react-dom/client';
 
 import { ChatInput } from '../components/input/chat-input';
 import { ChatReactContext } from '../context';
-import { IConfig } from '../types';
+import { IChatContext } from '../model';
+import { IConfig, IMessageContent } from '../types';
 import { MockChatModel } from './mocks';
 
 const DEFAULT_PLACEHOLDER = 'Type a chat message, @ to mention...';
@@ -96,5 +97,78 @@ describe('ChatInput placeholder', () => {
       model.config = { sendWithShiftEnter: true };
     });
     expect(placeholder()).toBe(DEFAULT_PLACEHOLDER);
+  });
+});
+
+describe('ChatInput sent messages history', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let model: MockChatModel;
+
+  const message = (body: string, username: string, deleted = false) =>
+    ({ body, deleted, sender: { username } }) as IMessageContent;
+
+  const textarea = (): HTMLTextAreaElement =>
+    container.querySelector('[role="combobox"]')!;
+
+  const press = (key: string) => {
+    act(() => {
+      textarea().dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true })
+      );
+    });
+  };
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    model = new MockChatModel({});
+    model.input.chatContext = {
+      user: { username: 'me' },
+      messages: [
+        message('first', 'me'),
+        message('from someone else', 'other'),
+        message('deleted', 'me', true),
+        message('second', 'me')
+      ]
+    } as unknown as IChatContext;
+    act(() => {
+      root.render(
+        <ChatReactContext.Provider
+          value={{ model, rmRegistry: {} as IRenderMimeRegistry }}
+        >
+          <ChatInput model={model.input} />
+        </ChatReactContext.Provider>
+      );
+    });
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('should cycle through the sent messages with the arrow keys', () => {
+    press('ArrowUp');
+    expect(textarea().value).toBe('second');
+    press('ArrowUp');
+    expect(textarea().value).toBe('first');
+    press('ArrowUp');
+    expect(textarea().value).toBe('first');
+    press('ArrowDown');
+    expect(textarea().value).toBe('second');
+    press('ArrowDown');
+    expect(textarea().value).toBe('');
+  });
+
+  it('should not replace a message being written', () => {
+    act(() => {
+      model.input.value = 'draft';
+    });
+    press('ArrowUp');
+    expect(textarea().value).toBe('draft');
   });
 });
