@@ -43,16 +43,8 @@ export function ChatMessages(): JSX.Element {
   const [showDeleted, setShowDeleted] = useState<boolean>(
     model.config.showDeleted ?? false
   );
-  const seenMessageIdsRef = useRef<Set<string>>(
-    new Set(model.messages.map(m => m.id))
-  );
-  const announcedMessageIdsRef = useRef<Set<string>>(
-    new Set(model.messages.map(m => m.id))
-  );
-  const pendingBySenderRef = useRef<Map<string, string>>(new Map());
-  const prevWritersRef = useRef<Set<string>>(
-    new Set(model.writers.map(w => w.user.username))
-  );
+  const pendingMessageIdsRef = useRef<Set<string>>(new Set());
+  const prevWritersRef = useRef<IChatModel.IWriter[]>(model.writers);
 
   /**
    * Effect: fetch history and config on initial render
@@ -64,15 +56,11 @@ export function ChatMessages(): JSX.Element {
       }
       model
         .getHistory()
-        .then(history => {
-          history.messages.forEach(message => {
-            seenMessageIdsRef.current.add(message.id);
-            announcedMessageIdsRef.current.add(message.id);
-          });
+        .then(history =>
           setMessages(
             history.messages.map(message => new Message({ ...message }))
-          );
-        })
+          )
+        )
         .catch(e => console.error(e));
     }
 
@@ -101,15 +89,9 @@ export function ChatMessages(): JSX.Element {
     }
 
     function announceMessage(message: IMessage) {
-      if (
-        message.deleted ||
-        announcedMessageIdsRef.current.has(message.id) ||
-        message.sender.username === model.user?.username
-      ) {
-        announcedMessageIdsRef.current.add(message.id);
+      if (message.deleted || message.sender.username === model.user?.username) {
         return;
       }
-      announcedMessageIdsRef.current.add(message.id);
       setAnnouncement(`${getSenderName(message)}: ${message.body}`);
     }
 
@@ -119,55 +101,57 @@ export function ChatMessages(): JSX.Element {
       shouldScrollRef.current =
         prevLastIdx < 0 || viewport.includes(prevLastIdx);
 
-      const activeWriters = new Set(model.writers.map(w => w.user.username));
-      for (const message of model.messages) {
-        if (seenMessageIdsRef.current.has(message.id)) {
-          continue;
-        }
-        seenMessageIdsRef.current.add(message.id);
+      setMessages([...model.messages]);
+    }
+
+    function handleMessagesAdded(_: IChatModel, addedMessages: IMessage[]) {
+      for (const message of addedMessages) {
         if (
           message.deleted ||
           message.sender.username === model.user?.username
         ) {
-          announcedMessageIdsRef.current.add(message.id);
           continue;
         }
-        if (activeWriters.has(message.sender.username)) {
-          pendingBySenderRef.current.set(message.sender.username, message.id);
+        if (model.writers.some(w => w.messageID === message.id)) {
+          pendingMessageIdsRef.current.add(message.id);
         } else {
           announceMessage(message);
         }
       }
-
-      setMessages([...model.messages]);
     }
 
     function handleWritersChanged(
       _: IChatModel,
       writers: IChatModel.IWriter[]
     ) {
-      const nextWriters = new Set(writers.map(w => w.user.username));
+      const activeMessageIds = new Set(
+        writers.map(w => w.messageID).filter((id): id is string => !!id)
+      );
       for (const prevWriter of prevWritersRef.current) {
-        if (nextWriters.has(prevWriter)) {
+        const messageID = prevWriter.messageID;
+        if (
+          !messageID ||
+          activeMessageIds.has(messageID) ||
+          !pendingMessageIdsRef.current.has(messageID)
+        ) {
           continue;
         }
-        const pendingId = pendingBySenderRef.current.get(prevWriter);
-        if (pendingId !== undefined) {
-          pendingBySenderRef.current.delete(prevWriter);
-          const pendingMsg = model.messages.find(m => m.id === pendingId);
-          if (pendingMsg) {
-            announceMessage(pendingMsg);
-          }
+        pendingMessageIdsRef.current.delete(messageID);
+        const pendingMsg = model.messages.find(m => m.id === messageID);
+        if (pendingMsg) {
+          announceMessage(pendingMsg);
         }
       }
-      prevWritersRef.current = nextWriters;
+      prevWritersRef.current = writers;
     }
 
     model.messagesUpdated.connect(handleChatEvents);
+    model.messagesAdded?.connect(handleMessagesAdded);
     model.writersChanged?.connect(handleWritersChanged);
 
     return () => {
       model.messagesUpdated.disconnect(handleChatEvents);
+      model.messagesAdded?.disconnect(handleMessagesAdded);
       model.writersChanged?.disconnect(handleWritersChanged);
     };
   }, [model]);

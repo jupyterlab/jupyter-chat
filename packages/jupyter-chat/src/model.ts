@@ -114,6 +114,11 @@ export interface IChatModel extends IDisposable {
   readonly messagesUpdated: ISignal<IChatModel, void>;
 
   /**
+   * A signal emitting when new messages are inserted.
+   */
+  readonly messagesAdded?: ISignal<IChatModel, IMessage[]>;
+
+  /**
    * A signal emitting when the messages list is updated.
    */
   readonly configChanged: ISignal<IChatModel, IConfig>;
@@ -553,6 +558,13 @@ export abstract class AbstractChatModel implements IChatModel {
   }
 
   /**
+   * A signal emitting when new messages are inserted.
+   */
+  get messagesAdded(): ISignal<IChatModel, IMessage[]> {
+    return this._messagesAdded;
+  }
+
+  /**
    * A signal emitting when the messages list is updated.
    */
   get configChanged(): ISignal<IChatModel, IConfig> {
@@ -699,6 +711,7 @@ export abstract class AbstractChatModel implements IChatModel {
 
     this._addUnreadMessages(unreadIndexes);
     this._messagesUpdated.emit();
+    this._messagesAdded.emit(formattedMessages);
   }
 
   /**
@@ -900,6 +913,7 @@ export abstract class AbstractChatModel implements IChatModel {
   private _writers = new Map<string, IChatModel.IWriter>();
   private _messageEditions = new Map<string, IInputModel>();
   private _messagesUpdated = new Signal<IChatModel, void>(this);
+  private _messagesAdded = new Signal<IChatModel, IMessage[]>(this);
   private _messageChanged = new Signal<IChatModel, IMessage>(this);
   private _configChanged = new Signal<IChatModel, IConfig>(this);
   private _unreadChanged = new Signal<IChatModel, number[]>(this);
