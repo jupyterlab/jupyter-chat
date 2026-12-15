@@ -83,13 +83,24 @@ it('switches safely before Markdown completes and preserves the message actions'
       new Message({ ...content, sender: { ...model.user, bot: true } })
     );
     expect(container.querySelector('.jp-chat-plain-text-message')).toBeNull();
-    await view(
-      true,
-      new Message({
-        ...content,
+    const attachedMessage = new Message({
+      ...content,
+      attachments: [{ type: 'file', value: 'notes.txt' }]
+    });
+    await view(true, attachedMessage);
+    const editButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Edit"]'
+    )!;
+    await act(async () => editButton.click());
+    const edition = model.getEditionModel(attachedMessage.id);
+    expect(edition).toBeDefined();
+    await act(async () =>
+      attachedMessage.update({
         mime_model: { data: { 'text/plain': 'rich' } }
       })
     );
+    expect(model.getEditionModel(attachedMessage.id)).toBeUndefined();
+    expect(container.textContent).toContain('notes.txt');
     expect(container.querySelector('.jp-chat-plain-text-message')).toBeNull();
     expect(container.querySelector('[aria-label="Edit"]')).toBeNull();
     expect(container.querySelector('[aria-label="Delete"]')).not.toBeNull();

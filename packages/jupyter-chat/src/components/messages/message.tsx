@@ -127,6 +127,12 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
     setEdit(false);
   }, [model, message]);
 
+  useEffect(() => {
+    if (edit && message.mime_model) {
+      cancelEdition();
+    }
+  }, [cancelEdition, edit, message.mime_model]);
+
   // Update the content of the message.
   const updateMessage = useCallback(
     (id: string, newMessage: INewMessage): void => {
@@ -200,7 +206,7 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
           />
         </>
       )}
-      {message.attachments && !edit && (
+      {message.attachments && !isEditing && (
         // Display the attachments only if message is not edited, otherwise the
         // input component display them.
         <AttachmentPreviewList attachments={message.attachments} />
