@@ -143,4 +143,49 @@ describe('ChatMessages screen reader announcements', () => {
     });
     expect(statusEl?.textContent).toBe('Jupyternaut: Complete answer');
   });
+
+  it('announces MIME messages and repeated identical messages', () => {
+    const model = new MockChatModel();
+    Object.defineProperty(model, 'user', {
+      get: () => ({ username: 'me', display_name: 'Me' })
+    });
+    renderMessages(model);
+
+    const statusEl = container.querySelector('[role="status"]');
+    const alice = { username: 'alice', display_name: 'Alice' };
+
+    act(() => {
+      model.messageAdded({
+        type: 'msg',
+        id: 'mime-1',
+        time: 1,
+        body: '',
+        mime_model: { data: { 'text/plain': 'MIME text output' } },
+        sender: alice
+      });
+    });
+    expect(statusEl?.textContent).toBe('Alice: MIME text output');
+
+    act(() => {
+      model.messageAdded({
+        type: 'msg',
+        id: 'same-1',
+        time: 2,
+        body: 'Ping',
+        sender: alice
+      });
+    });
+    expect(statusEl?.textContent).toBe('Alice: Ping');
+
+    act(() => {
+      model.messageAdded({
+        type: 'msg',
+        id: 'same-2',
+        time: 3,
+        body: 'Ping',
+        sender: alice
+      });
+    });
+    expect(statusEl?.textContent).toBe('Alice: Ping\u200B');
+  });
 });
