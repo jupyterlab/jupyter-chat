@@ -248,7 +248,7 @@ export class SelectionPopup extends ReactWidget {
       const resolved = this._beforeRun
         ? this._beforeRun(action, context)
         : context;
-      if (resolved) {
+      if (resolved && selectionActionState(action, resolved).enabled) {
         await action.run(resolved);
       }
     } catch (e) {
@@ -372,7 +372,7 @@ export function placeSelectionPopup(
   }
   top = Math.min(top, bounds.bottom - size.height);
   const left = Math.min(rect.left, bounds.right - size.width);
-  return { top, left };
+  return { top, left: Math.max(left, bounds.left) };
 }
 
 /**

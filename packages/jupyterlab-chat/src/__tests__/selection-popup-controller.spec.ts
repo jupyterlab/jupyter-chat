@@ -68,6 +68,7 @@ function makeWidget(editor: FakeEditor, extra: object = {}) {
     ({ left: 0, top: 0, right: 800, bottom: 600 }) as DOMRect;
   return {
     id: 'w1',
+    isVisible: true,
     node,
     context: { path: 'a.py' },
     content: { node: scroller, ...extra },
@@ -334,5 +335,13 @@ describe('SelectionPopupController', () => {
         expect(reveal).toHaveBeenCalledTimes(times);
       }
     );
+
+    it('should return null when the document of the selection is hidden', () => {
+      // Another tab was selected since the watcher polled.
+      (widget as any).isVisible = false;
+      editor.select(0, 8);
+      expect(controller.beforeRun(action())).toBeNull();
+      expect(reveal).not.toHaveBeenCalled();
+    });
   });
 });

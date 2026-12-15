@@ -143,7 +143,7 @@ export class SelectionPopupController {
     const watched = this._watcher.selection;
     const widget = watched && this._getWidget(watched.widgetId);
     const editor = widget && this._getEditor(widget);
-    if (!widget || !editor) {
+    if (!widget || !widget.isVisible || !editor) {
       return null;
     }
     const from = editor.getOffsetAt(editor.getSelection().start);

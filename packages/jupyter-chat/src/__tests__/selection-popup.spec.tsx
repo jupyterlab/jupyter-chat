@@ -132,6 +132,18 @@ describe('SelectionPopup', () => {
     expect(run.mock.calls).toEqual([[resolved]]);
     expect(popup.isHidden).toBe(true);
   });
+
+  it('should not run an action that is disabled for the context beforeRun returns', async () => {
+    const run = jest.fn();
+    beforeRun.mockReturnValue(makeContext({ path: 'b.py' }));
+    create([makeAction({ run, isEnabled: ({ path }) => path === 'a.py' })]);
+    show();
+
+    await (popup as any)._handleRun(registry.getActions()[0]);
+
+    expect(beforeRun).toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
 });
 
 describe('placeSelectionPopup', () => {
@@ -139,5 +151,15 @@ describe('placeSelectionPopup', () => {
     expect(
       placeSelectionPopup(RECT, BOUNDS, { width: 120, height: 32 })
     ).toEqual({ left: 100, top: 160 });
+  });
+
+  it('should keep its left edge inside bounds narrower than itself', () => {
+    expect(
+      placeSelectionPopup(
+        { left: 10, top: 200, bottom: 220 },
+        { left: 0, top: 0, right: 250, bottom: 600 },
+        { width: 400, height: 32 }
+      )
+    ).toEqual({ left: 0, top: 160 });
   });
 });
