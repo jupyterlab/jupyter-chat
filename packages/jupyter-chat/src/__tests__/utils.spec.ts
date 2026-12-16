@@ -40,4 +40,28 @@ describe('replaceMentionToSpan', () => {
       `thanks ${span('Dan')}.`
     );
   });
+
+  it('should treat regex characters in the mention name literally', () => {
+    expect(replaceMentionToSpan('@a.b and @aXb', user('a.b'))).toBe(
+      `${span('a.b')} and @aXb`
+    );
+    expect(replaceMentionToSpan('@a+b and @aaab', user('a+b'))).toBe(
+      `${span('a+b')} and @aaab`
+    );
+  });
+
+  it('should replace a mention name with Unicode characters', () => {
+    expect(replaceMentionToSpan('@José and @Joséfine', user('José'))).toBe(
+      `${span('José')} and @Joséfine`
+    );
+    expect(replaceMentionToSpan('@李雷 and @李雷锋', user('李雷'))).toBe(
+      `${span('李雷')} and @李雷锋`
+    );
+  });
+
+  it('should not replace a mention followed by a Unicode letter', () => {
+    expect(replaceMentionToSpan('@Dan and @Dané', user('Dan'))).toBe(
+      `${span('Dan')} and @Dané`
+    );
+  });
 });
