@@ -12,7 +12,7 @@ const user = (mention_name: string): IUser => ({
 });
 
 const span = (name: string) =>
-  `<span class="jp-chat-mention"> @${name} </span>`;
+  `<span class="jupyter-chat-mention"> @${name} </span>`;
 
 describe('replaceMentionToSpan', () => {
   it('should replace each mention of the user', () => {
