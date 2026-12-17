@@ -29,6 +29,9 @@ type ChatMessageProps = {
    * The index of the message in the list.
    */
   index: number;
+  /**
+   * Whether the message should be rendered as plain text.
+   */
   renderAsText?: boolean;
 };
 
@@ -49,9 +52,9 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
   const [canDelete, setCanDelete] = useState<boolean>(false);
 
   const renderAsText =
-    props.renderAsText && !message.mime_model && !message.sender.bot;
+    props.renderAsText && !message.mime_model;
   const canEditMessage = canEdit && !message.mime_model;
-  const isEditing = edit && canEditMessage && model.getEditionModel(message.id);
+  const isEditing = edit && canEditMessage && !!model.getEditionModel(message.id);
 
   // Look if the message can be deleted or edited.
   useEffect(() => {
@@ -188,7 +191,7 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
       {isEditing ? (
         <ChatInput
           onCancel={() => cancelEdition()}
-          model={isEditing}
+          model={model.getEditionModel(message.id)!}
           edit={true}
         />
       ) : (

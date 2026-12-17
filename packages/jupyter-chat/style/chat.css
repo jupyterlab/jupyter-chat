@@ -32,6 +32,8 @@
 .jp-chat-plain-text-message {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  font-size: var(--jp-content-font-size1);
+  line-height: var(--jp-content-line-height);
 }
 
 /*
