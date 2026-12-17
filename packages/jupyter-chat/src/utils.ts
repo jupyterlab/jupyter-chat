@@ -18,7 +18,14 @@ import { Widget } from '@lumino/widgets';
 import { IChatPanel } from './tokens';
 import { IUser } from './types';
 
-const MENTION_CLASS = 'jp-chat-mention';
+/**
+ * The class of the mentions in the rendered messages.
+ *
+ * It is added to the markdown before it is sanitized, so it must not start with
+ * a prefix reserved by JupyterLab ('jp-', 'lm-', 'cm-'...), otherwise the
+ * sanitizer removes it (JupyterLab >= 4.6.7).
+ */
+const MENTION_CLASS = 'jupyter-chat-mention';
 
 /**
  * Gets the editor instance used by a document widget. Returns `null` if unable.
