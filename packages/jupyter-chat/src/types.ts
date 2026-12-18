@@ -45,6 +45,10 @@ export interface IConfig {
    */
   stackMessages?: boolean;
   /**
+   * Whether to render the current user's text messages as plain text.
+   */
+  renderOwnMessagesAsPlainText?: boolean;
+  /**
    * Whether to enable or not the notifications on unread messages.
    */
   unreadNotifications?: boolean;
