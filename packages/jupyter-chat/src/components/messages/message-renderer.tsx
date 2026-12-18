@@ -10,13 +10,12 @@ import { Widget } from '@lumino/widgets';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
-import { MessageToolbar } from './toolbar';
 import { CodeToolbar, CodeToolbarProps } from '../code-blocks/code-toolbar';
 import { useChatContext } from '../../context';
 import { IMessageContent } from '../../types';
 import { disposeRenderer, replaceMentionToSpan } from '../../utils';
 
-const RENDERED_CLASS = 'jp-chat-rendered-message';
+export const RENDERED_CLASS = 'jp-chat-rendered-message';
 const DEFAULT_MIME_TYPE = 'text/markdown';
 
 /**
@@ -37,14 +36,6 @@ type MessageRendererProps = {
    * The promise to resolve when the message is rendered.
    */
   rendered: PromiseDelegate<void>;
-  /**
-   * The function to call to edit a message.
-   */
-  edit?: () => void;
-  /**
-   * the function to call to delete a message.
-   */
-  delete?: () => void;
 };
 
 /**
@@ -58,9 +49,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
   const [renderedContent, setRenderedContent] = useState<HTMLElement | null>(
     null
   );
-
-  // Allow edition only on text messages.
-  const [canEdit, setCanEdit] = useState<boolean>(false);
 
   const [isOutputArea, setIsOutputArea] = useState<boolean>(false);
 
@@ -79,7 +67,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
 
       // Create the renderer and the mime model.
       if (message.mime_model) {
-        setCanEdit(false);
         // This is a mime bundle.
         let mimeContent = message.mime_model;
         let preferred = rmRegistry.preferredMimeType(
@@ -117,9 +104,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
 
         mimeModel = rmRegistry.createModel(mimeContent);
       } else {
-        // Allow editing content for text messages.
-        setCanEdit(true);
-
         // Improve users display in markdown content.
         let mdStr = message.body;
         message.mentions?.forEach(user => {
@@ -133,12 +117,8 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
         });
       }
       await renderer.renderModel(mimeModel);
-
-      // The effect has been cleaned up while rendering, the renderer is not owned
-      // by anybody anymore.
+      // Cleanup already disposed the renderer while rendering was in flight.
       if (cancelled) {
-        disposeRenderer(renderer);
-        renderer = null;
         props.rendered.resolve();
         return;
       }
@@ -189,7 +169,14 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
         renderer = null;
       }
     };
-  }, [message.body, message.mime_model, message.mentions, rmRegistry]);
+  }, [
+    message.body,
+    message.mime_model,
+    message.mentions,
+    model,
+    props.rendered,
+    rmRegistry
+  ]);
 
   return (
     <>
@@ -199,10 +186,6 @@ function MessageRendererBase(props: MessageRendererProps): JSX.Element {
           ref={node => node && node.replaceChildren(renderedContent)}
         />
       )}
-      <MessageToolbar
-        edit={canEdit ? props.edit : undefined}
-        delete={props.delete}
-      />
       {
         // Render a `CodeToolbar` element underneath each code block.
         // We use ReactDOM.createPortal() so each `CodeToolbar` element is able

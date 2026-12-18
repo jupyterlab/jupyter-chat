@@ -13,6 +13,12 @@
       "default": false,
       "readOnly": false
     },
+    "renderOwnMessagesAsPlainText": {
+      "title": "Render my messages as plain text",
+      "description": "Preserve line breaks and indentation and wrap long lines in your chat messages.",
+      "type": "boolean",
+      "default": false
+    },
     "stackMessages": {
       "description": "Whether to stack consecutive messages from same user.",
       "type": "boolean",
