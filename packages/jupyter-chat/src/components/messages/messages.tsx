@@ -15,7 +15,7 @@ import { Navigation } from './navigation';
 import { WelcomeMessage } from './welcome';
 import { ChatBodyPlaceholder } from './chat-body-placeholder';
 import { ScrollContainer } from '../scroll-container';
-import { useChatContext } from '../../context';
+import { useChatContext, useTranslator } from '../../context';
 import { Message } from '../../message';
 import { IChatModel } from '../../model';
 import { IMessage, IConfig } from '../../types';
@@ -35,13 +35,17 @@ export function ChatMessages(): JSX.Element {
     model,
     welcomeMessage
   } = useChatContext();
+  const trans = useTranslator();
 
   const [messages, setMessages] = useState<IMessage[]>(model.messages);
+  const [announcement, setAnnouncement] = useState<string>('');
   const refMsgBox = useRef<HTMLDivElement>(null);
   const [allRendered, setAllRendered] = useState<boolean>(false);
   const [showDeleted, setShowDeleted] = useState<boolean>(
     model.config.showDeleted ?? false
   );
+  const pendingMessageIdsRef = useRef<Set<string>>(new Set());
+  const prevWritersRef = useRef<IChatModel.IWriter[]>(model.writers);
   const [renderOwnMessagesAsPlainText, setRenderOwnMessagesAsPlainText] =
     useState(model.config.renderOwnMessagesAsPlainText ?? false);
 
@@ -71,27 +75,136 @@ export function ChatMessages(): JSX.Element {
   const shouldScrollRef = useRef<boolean>(true);
 
   /**
-   * Effect: listen to chat messages and decide whether to auto-scroll.
-   *
-   * We check `prevLastIdx` (length - 2) because by the time the signal fires,
-   * model.messages already contains the new message. So length - 2 is the
-   * message that WAS last before the new one arrived. If that was visible,
-   * the user was at the bottom and we should follow.
+   * Effect: listen to model message and writer signals to update the message
+   * list, auto-scroll, and announce new incoming messages to screen readers.
    */
   useEffect(() => {
+    /**
+     * Return the display name to announce for a message sender.
+     */
+    function getSenderName(message: IMessage): string {
+      return (
+        message.sender.display_name ||
+        message.sender.name ||
+        message.sender.username
+      );
+    }
+
+    /**
+     * Extract spoken text for a message, including MIME bundle or attachment fallbacks.
+     */
+    function getMessageText(message: IMessage): string {
+      if (message.mime_model?.data) {
+        const mimeData = message.mime_model.data;
+        const textMime = mimeData['text/plain'] ?? mimeData['text/markdown'];
+        if (typeof textMime === 'string' && textMime) {
+          return textMime;
+        }
+        if (message.body) {
+          return message.body;
+        }
+        const mimeType = Object.keys(mimeData)[0];
+        return mimeType
+          ? trans.__('MIME content (%1)', mimeType)
+          : trans.__('MIME content');
+      }
+      if (message.body) {
+        return message.body;
+      }
+      if (message.attachments?.length) {
+        return trans.__('%1 attachment(s)', message.attachments.length);
+      }
+      return '';
+    }
+
+    /**
+     * Announce a completed incoming message from another user via the polite live region.
+     */
+    function announceMessage(message: IMessage) {
+      if (message.deleted || message.sender.username === model.user?.username) {
+        return;
+      }
+      const content = getMessageText(message);
+      if (!content) {
+        return;
+      }
+      const nextAnnouncement = `${getSenderName(message)}: ${content}`;
+      // Append a zero-width space if identical to the previous announcement so
+      // repeated identical messages still mutate the live region DOM node.
+      setAnnouncement(prev =>
+        prev === nextAnnouncement
+          ? `${nextAnnouncement}\u200B`
+          : nextAnnouncement
+      );
+    }
+
+    /**
+     * Update the rendered messages and auto-scroll flag when `messagesUpdated` fires.
+     *
+     * We check `prevLastIdx` (length - 2) because by the time the signal fires,
+     * `model.messages` already contains the new message.
+     */
     function handleChatEvents() {
       const viewport = model.messagesInViewport ?? [];
       const prevLastIdx = model.messages.length - 2;
       shouldScrollRef.current =
         prevLastIdx < 0 || viewport.includes(prevLastIdx);
+
       setMessages([...model.messages]);
     }
+
+    /**
+     * Announce newly inserted messages immediately, or defer while a writer is
+     * actively streaming/editing that message ID.
+     */
+    function handleMessagesAdded(_: IChatModel, addedMessages: IMessage[]) {
+      for (const message of addedMessages) {
+        if (model.writers.some(w => w.messageID === message.id)) {
+          pendingMessageIdsRef.current.add(message.id);
+        } else {
+          announceMessage(message);
+        }
+      }
+    }
+
+    /**
+     * Announce any deferred message once no writer is actively editing its ID.
+     */
+    function handleWritersChanged(
+      _: IChatModel,
+      writers: IChatModel.IWriter[]
+    ) {
+      const activeMessageIds = new Set(
+        writers.map(w => w.messageID).filter((id): id is string => !!id)
+      );
+      for (const prevWriter of prevWritersRef.current) {
+        const messageID = prevWriter.messageID;
+        if (
+          !messageID ||
+          activeMessageIds.has(messageID) ||
+          !pendingMessageIdsRef.current.has(messageID)
+        ) {
+          continue;
+        }
+        pendingMessageIdsRef.current.delete(messageID);
+        const pendingMsg = model.messages.find(m => m.id === messageID);
+        if (pendingMsg) {
+          announceMessage(pendingMsg);
+        }
+      }
+      prevWritersRef.current = writers;
+    }
+
     model.messagesUpdated.connect(handleChatEvents);
+    model.messagesAdded?.connect(handleMessagesAdded);
+    model.writersChanged?.connect(handleWritersChanged);
 
     return () => {
       model.messagesUpdated.disconnect(handleChatEvents);
+      model.messagesAdded?.disconnect(handleMessagesAdded);
+      model.writersChanged?.disconnect(handleWritersChanged);
     };
-  }, [model]);
+  }, [model, trans]);
 
   /**
    * Effect: observe DOM mutations in the scroll container to keep the viewport
@@ -234,6 +347,8 @@ export function ChatMessages(): JSX.Element {
           }}
           ref={refMsgBox}
           className={clsx(MESSAGES_BOX_CLASS)}
+          role="log"
+          aria-live="off"
         >
           {/* Filter the deleted message if user don't expect to see it. */}
           {visibleMessages.map(({ message, index }) => {
@@ -278,6 +393,24 @@ export function ChatMessages(): JSX.Element {
           })}
         </Box>
       </ScrollContainer>
+      <Box
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        sx={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          padding: 0,
+          margin: '-1px',
+          overflow: 'hidden',
+          clip: 'rect(0, 0, 0, 0)',
+          whiteSpace: 'nowrap',
+          border: 0
+        }}
+      >
+        {announcement}
+      </Box>
       <Navigation refMsgBox={refMsgBox} allRendered={allRendered} />
     </>
   );
