@@ -42,7 +42,7 @@ test.describe('#messageOverflow', () => {
     expect(containerOverflows).toBe(false);
 
     const renderedMessage = messagesContainer
-      .locator('.jp-chat-rendered-message')
+      .locator('.jp-chat-rendered-message .jp-RenderedHTMLCommon')
       .first();
     const messageOverflows = await renderedMessage.evaluate(
       el => el.scrollWidth > el.clientWidth
