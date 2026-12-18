@@ -51,10 +51,10 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
   const [canEdit, setCanEdit] = useState<boolean>(false);
   const [canDelete, setCanDelete] = useState<boolean>(false);
 
-  const renderAsText =
-    props.renderAsText && !message.mime_model;
+  const renderAsText = props.renderAsText && !message.mime_model;
   const canEditMessage = canEdit && !message.mime_model;
-  const isEditing = edit && canEditMessage && !!model.getEditionModel(message.id);
+  const isEditing =
+    edit && canEditMessage && !!model.getEditionModel(message.id);
 
   // Look if the message can be deleted or edited.
   useEffect(() => {
