@@ -160,6 +160,15 @@ export class WebSocketHandler {
             this._model.sharedModel.setUser(user);
           }
         }
+        if (data.id && this._model.sharedModel.id !== data.id) {
+          this._model.sharedModel.setMetadata('id', data.id);
+        }
+        if (data.saved_hash) {
+          this._model.setServerSavedRevision?.({
+            hash: data.saved_hash,
+            hashAlgorithm: data.hash_algorithm
+          });
+        }
         for (const msg of data.messages ?? []) {
           this._applyMessage(msg);
         }
@@ -204,6 +213,13 @@ export class WebSocketHandler {
             this._model.clearWritingStatus(user);
           }
         }
+        break;
+      }
+      case 'saved': {
+        this._model.setServerSavedRevision?.({
+          hash: data.hash,
+          hashAlgorithm: data.hash_algorithm
+        });
         break;
       }
     }

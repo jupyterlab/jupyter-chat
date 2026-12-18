@@ -6,6 +6,8 @@ import json
 from jupyterlab_chat.ws_messages import (
     ClientEditMessage,
     ClientSendMessage,
+    ServerConnectionMessage,
+    ServerSavedMessage,
     ServerUsersMessage,
     ServerWritingMessage,
     parse_client_message,
@@ -57,3 +59,45 @@ def test_parse_rejects_non_client_and_malformed():
     assert parse_client_message({"type": "client", "action": "send", "id": ""}) is None
     # Not a dict.
     assert parse_client_message("garbage") is None
+
+
+def test_to_wire_server_saved_and_connection():
+    saved_frame = json.loads(
+        to_wire(ServerSavedMessage(hash="abc123", hash_algorithm="sha256"))
+    )
+    assert saved_frame == {
+        "type": "server",
+        "action": "saved",
+        "hash": "abc123",
+        "hash_algorithm": "sha256",
+    }
+
+    unsaved_conn = json.loads(
+        to_wire(
+            ServerConnectionMessage(
+                client_id="c1",
+                id="chat-1",
+                user={"username": "u"},
+                messages=[],
+                users={},
+            )
+        )
+    )
+    assert "saved_hash" not in unsaved_conn
+    assert "hash_algorithm" not in unsaved_conn
+
+    saved_conn = json.loads(
+        to_wire(
+            ServerConnectionMessage(
+                client_id="c1",
+                id="chat-1",
+                user={"username": "u"},
+                messages=[],
+                users={},
+                saved_hash="abc123",
+                hash_algorithm="sha256",
+            )
+        )
+    )
+    assert saved_conn["saved_hash"] == "abc123"
+    assert saved_conn["hash_algorithm"] == "sha256"
