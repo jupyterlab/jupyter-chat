@@ -2,6 +2,43 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## 0.26.3
+
+([Full Changelog](https://github.com/jupyterlab/jupyter-chat/compare/@jupyter/chat@0.26.2...103d7d4c2a1dd5784d2cb3a1f324b7f261876318))
+
+### Enhancements made
+
+- fix(code-blocks): clean up copy button timeout on unmount and sync aria-label with state [#594](https://github.com/jupyterlab/jupyter-chat/pull/594) ([@Yash990-bit](https://github.com/Yash990-bit), [@brichet](https://github.com/brichet))
+
+### Bugs fixed
+
+- Share package @emotion/react as singleton in the extension [#602](https://github.com/jupyterlab/jupyter-chat/pull/602) ([@brichet](https://github.com/brichet), [@jtpio](https://github.com/jtpio))
+- fix: register the chat file type with the file content type (#595) [#596](https://github.com/jupyterlab/jupyter-chat/pull/596) ([@Anurag1428](https://github.com/Anurag1428), [@brichet](https://github.com/brichet))
+- perf: use stable keys for attachment previews to avoid unmounting on re-render [#593](https://github.com/jupyterlab/jupyter-chat/pull/593) ([@Yash990-bit](https://github.com/Yash990-bit), [@brichet](https://github.com/brichet))
+- Do not stack a message under a hidden deleted message [#589](https://github.com/jupyterlab/jupyter-chat/pull/589) ([@burrows99](https://github.com/burrows99), [@brichet](https://github.com/brichet))
+- Fix removing attachments when editing a message [#587](https://github.com/jupyterlab/jupyter-chat/pull/587) ([@burrows99](https://github.com/burrows99), [@brichet](https://github.com/brichet))
+
+### Maintenance and upkeep improvements
+
+- Fix message overflow and mention style with JupyterLab >= 4.6.7 [#605](https://github.com/jupyterlab/jupyter-chat/pull/605) ([@brichet](https://github.com/brichet))
+- Make license header workflow a read-only check [#597](https://github.com/jupyterlab/jupyter-chat/pull/597) ([@jasongrout](https://github.com/jasongrout), [@brichet](https://github.com/brichet))
+
+### Other merged PRs
+
+- Bump the npm_and_yarn group across 2 directories with 2 updates [#606](https://github.com/jupyterlab/jupyter-chat/pull/606) ([@brichet](https://github.com/brichet))
+- Bump tar from 7.5.22 to 7.5.24 in /ui-tests in the npm_and_yarn group across 1 directory [#601](https://github.com/jupyterlab/jupyter-chat/pull/601) ([@brichet](https://github.com/brichet))
+
+### Contributors to this release
+
+The following people contributed discussions, new ideas, code and documentation contributions, and review.
+See [our definition of contributors](https://github-activity.readthedocs.io/en/latest/use/#how-does-this-tool-define-contributions-in-the-reports).
+
+([GitHub contributors page for this release](https://github.com/jupyterlab/jupyter-chat/graphs/contributors?from=2026-11-27&to=2026-12-11&type=c))
+
+@Anurag1428 ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3AAnurag1428+updated%3A2026-11-27..2026-12-11&type=Issues)) | @brichet ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Abrichet+updated%3A2026-11-27..2026-12-11&type=Issues)) | @burrows99 ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Aburrows99+updated%3A2026-11-27..2026-12-11&type=Issues)) | @jasongrout ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Ajasongrout+updated%3A2026-11-27..2026-12-11&type=Issues)) | @jtpio ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Ajtpio+updated%3A2026-11-27..2026-12-11&type=Issues)) | @Yash990-bit ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3AYash990-bit+updated%3A2026-11-27..2026-12-11&type=Issues))
+
+<!-- <END NEW CHANGELOG ENTRY> -->
+
 ## 0.26.2
 
 ([Full Changelog](https://github.com/jupyterlab/jupyter-chat/compare/@jupyter/chat@0.26.1...39d33768ed2d2452a3814ef0d152778a8c32120c))
@@ -18,8 +55,6 @@ See [our definition of contributors](https://github-activity.readthedocs.io/en/l
 ([GitHub contributors page for this release](https://github.com/jupyterlab/jupyter-chat/graphs/contributors?from=2026-11-19&to=2026-11-27&type=c))
 
 @brichet ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Abrichet+updated%3A2026-11-19..2026-11-27&type=Issues)) | @Copilot ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3ACopilot+updated%3A2026-11-19..2026-11-27&type=Issues)) | @jtpio ([activity](https://github.com/search?q=repo%3Ajupyterlab%2Fjupyter-chat+involves%3Ajtpio+updated%3A2026-11-19..2026-11-27&type=Issues))
-
-<!-- <END NEW CHANGELOG ENTRY> -->
 
 ## 0.26.1
 
