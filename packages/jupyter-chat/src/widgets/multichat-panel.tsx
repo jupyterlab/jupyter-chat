@@ -482,6 +482,8 @@ export namespace MultiChatPanel {
       Omit<Chat.IOptions, 'model' | 'inputToolbarRegistry'> {
     /**
      * The input toolbar factory;
+     *
+     * @deprecated Use `inputToolbarFactories` instead.
      */
     inputToolbarFactory?: IInputToolbarRegistryFactory;
     /**

@@ -113,6 +113,11 @@ export namespace ChatWidgetFactory {
   export interface IOptions<T extends LabChatPanel>
     extends DocumentRegistry.IWidgetFactoryOptions<T>,
       Omit<Chat.IOptions, 'model' | 'inputToolbarRegistry' | 'translator'> {
+    /**
+     * The input toolbar registry factory.
+     *
+     * @deprecated Use `inputToolbarFactories` instead.
+     */
     inputToolbarFactory?: IInputToolbarRegistryFactory;
     collaborative?: boolean;
   }
