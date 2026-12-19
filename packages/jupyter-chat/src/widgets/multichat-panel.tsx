@@ -264,6 +264,24 @@ export class MultiChatPanel extends PanelWithToolbar {
       : new defaultPlaceholder(props);
     this.addWidget(placeholder);
     this._currentWidget = placeholder;
+    this._updateToolbar();
+  }
+
+  /**
+   * Update the visibility of the toolbar.
+   *
+   * When the default placeholder is displayed without any available chat, it
+   * already provides the button to create a chat, and there is no chat to
+   * select, so the toolbar is hidden.
+   */
+  private _updateToolbar(): void {
+    const defaultPlaceholderShown =
+      !this._placeholderFactory &&
+      this._currentWidget !== undefined &&
+      !(this._currentWidget instanceof SidePanelWidget);
+    const hasChats = Object.keys(this._chatNames).length > 0;
+
+    this.toolbar.setHidden(defaultPlaceholderShown && !hasChats);
   }
 
   /**
@@ -313,6 +331,7 @@ export class MultiChatPanel extends PanelWithToolbar {
     this._currentWidget = widget;
 
     this.current?.nameChanged.connect(this._modelNameChanged);
+    this._updateToolbar();
 
     // Update selector to show current chat
     if (this._chatSelectorPopup) {
@@ -345,6 +364,7 @@ export class MultiChatPanel extends PanelWithToolbar {
         this._chatNames = chatNames ?? {};
         this._chatSelectorPopup?.updateChats(Object.keys(this._chatNames));
         this._chatNamesChanged.emit(this._chatNames);
+        this._updateToolbar();
       }
     } catch (e) {
       console.error('Error getting chat files', e);
