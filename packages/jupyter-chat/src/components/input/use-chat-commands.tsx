@@ -9,7 +9,7 @@ import type {
   AutocompleteProps as GenericAutocompleteProps
 } from '@mui/material';
 import { Box, Typography } from '@mui/material';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { ChatCommand, IChatCommandRegistry } from '../../registers';
 import { IInputModel } from '../../input-model';
@@ -46,6 +46,9 @@ export function useChatCommands(
   // the current word is the space-separated word at the user's cursor.
   const [commands, setCommands] = useState<ChatCommand[]>([]);
 
+  // monotonically increasing id to discard stale async provider results
+  const requestIdRef = useRef(0);
+
   useEffect(() => {
     /**
      * Callback that runs whenever the current word changes.
@@ -55,6 +58,8 @@ export function useChatCommands(
       if (!providers) {
         return;
       }
+
+      const requestId = ++requestIdRef.current;
 
       // Fast path: if there is no current word, reset and close immediately.
       if (!currentWord?.length) {
@@ -76,18 +81,30 @@ export function useChatCommands(
       }
 
       let commandCompletions: ChatCommand[] = [];
-      for (const provider of providers) {
-        // TODO: optimize performance when this method is truly async
-        try {
-          commandCompletions = commandCompletions.concat(
-            await provider.listCommandCompletions(inputModel)
-          );
-        } catch (e) {
-          console.error(
-            `Error when getting chat commands from command provider '${provider.id}': `,
-            e
-          );
-        }
+      await Promise.all(
+        providers.map(async provider => {
+          try {
+            const completions =
+              await provider.listCommandCompletions(inputModel);
+            if (requestId !== requestIdRef.current) {
+              return;
+            }
+            if (completions.length) {
+              commandCompletions = commandCompletions.concat(completions);
+              setCommands(commandCompletions);
+              setOpen(true);
+            }
+          } catch (e) {
+            console.error(
+              `Error when getting chat commands from command provider '${provider.id}': `,
+              e
+            );
+          }
+        })
+      );
+
+      if (requestId !== requestIdRef.current) {
+        return;
       }
 
       // Immediately replace the current word if it exactly matches one command
