@@ -36,6 +36,13 @@
   margin-bottom: 0;
 }
 
+.jp-chat-plain-text-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--jp-content-font-size1);
+  line-height: var(--jp-content-line-height);
+}
+
 /*
  * Selectors must be nested in `.jp-ThemedContainer` to have a higher
  * specificity than selectors in rules provided by JupyterLab.
