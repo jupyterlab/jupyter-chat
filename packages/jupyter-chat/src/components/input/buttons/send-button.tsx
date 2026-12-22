@@ -8,7 +8,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import { Box, Menu, MenuItem, Typography } from '@mui/material';
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { InputToolbarRegistry } from '../toolbar-registry';
+import { InputToolbar } from '../toolbar-factories';
 import { submitInputMessage } from '../submit-message';
 import { TooltippedIconButton } from '../../mui-extras';
 import { useTranslator } from '../../../context';
@@ -22,9 +22,7 @@ const SEND_INCLUDE_LI_CLASS = 'jp-chat-send-include';
 /**
  * The send button, with optional 'include selection' menu.
  */
-export function SendButton(
-  props: InputToolbarRegistry.IToolbarItemProps
-): JSX.Element {
+export function SendButton(props: InputToolbar.IToolbarItemProps): JSX.Element {
   const { model, chatCommandRegistry, edit } = props;
   const { activeCellManager, selectionWatcher } = model;
   const supportSelection = !!activeCellManager || !!selectionWatcher;

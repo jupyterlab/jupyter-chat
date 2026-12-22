@@ -7,7 +7,7 @@ import { FileDialog } from '@jupyterlab/filebrowser';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import React from 'react';
 
-import { InputToolbarRegistry } from '../toolbar-registry';
+import { InputToolbar } from '../toolbar-factories';
 import { TooltippedIconButton } from '../../mui-extras';
 import { useTranslator } from '../../../context';
 
@@ -17,7 +17,7 @@ const ATTACH_BUTTON_CLASS = 'jp-chat-attach-button';
  * The attach button.
  */
 export function AttachButton(
-  props: InputToolbarRegistry.IToolbarItemProps
+  props: InputToolbar.IToolbarItemProps
 ): JSX.Element {
   const { model } = props;
   const trans = useTranslator();

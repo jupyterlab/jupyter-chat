@@ -6,7 +6,7 @@
 import StopIcon from '@mui/icons-material/Stop';
 import React, { useEffect, useState } from 'react';
 
-import { InputToolbarRegistry } from '../toolbar-registry';
+import { InputToolbar } from '../toolbar-factories';
 import { TooltippedIconButton } from '../../mui-extras';
 import { useTranslator } from '../../../context';
 
@@ -15,9 +15,7 @@ const STOP_BUTTON_CLASS = 'jp-chat-stop-button';
 /**
  * The stop button.
  */
-export function StopButton(
-  props: InputToolbarRegistry.IToolbarItemProps
-): JSX.Element {
+export function StopButton(props: InputToolbar.IToolbarItemProps): JSX.Element {
   const { chatModel } = props;
   const [disabled, setDisabled] = useState(true);
   const trans = useTranslator();

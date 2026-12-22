@@ -6,7 +6,7 @@
 import CloseIcon from '@mui/icons-material/Close';
 import React from 'react';
 
-import { InputToolbarRegistry } from '../toolbar-registry';
+import { InputToolbar } from '../toolbar-factories';
 import { TooltippedIconButton } from '../../mui-extras';
 import { useTranslator } from '../../../context';
 
@@ -16,7 +16,7 @@ const CANCEL_BUTTON_CLASS = 'jp-chat-cancel-button';
  * The cancel button.
  */
 export function CancelButton(
-  props: InputToolbarRegistry.IToolbarItemProps
+  props: InputToolbar.IToolbarItemProps
 ): JSX.Element {
   const trans = useTranslator();
 
