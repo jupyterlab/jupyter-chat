@@ -111,12 +111,12 @@ export class SelectionPopupController {
       this._pressed = false;
       this._pressTarget = null;
       this._dismissed = null;
-      this._popup.context = null;
+      this._hide();
     }
   }
 
   /**
-   * Show the popup next to the selection again, after a scroll, a resize or a
+   * Move the popup next to the selection again, after a scroll, a resize or a
    * tick of the popup's timer. At most once per frame.
    */
   reposition = (): void => {
@@ -127,7 +127,7 @@ export class SelectionPopupController {
       this._frame = 0;
       // The setting may have turned off while the frame was pending.
       if (this._listening) {
-        this._show();
+        this._move();
       }
     });
   };
@@ -282,7 +282,7 @@ export class SelectionPopupController {
   private _show(): void {
     const selection = this._watcher.selection;
     if (!selection) {
-      this._popup.context = null;
+      this._hide();
       return;
     }
     // Dismissed by the user: show it again only for another selection.
@@ -295,7 +295,7 @@ export class SelectionPopupController {
     }
     const source = this.context();
     if (!source) {
-      this._popup.context = null;
+      this._hide();
       return;
     }
     try {
@@ -304,9 +304,39 @@ export class SelectionPopupController {
         source.editor.getCoordinateForPosition(selection.end),
         source.widget.content.node.getBoundingClientRect()
       );
+      this._placed = {
+        editor: source.editor,
+        widget: source.widget,
+        end: selection.end
+      };
     } catch {
-      this._popup.context = null;
+      this._hide();
     }
+  }
+
+  /**
+   * Move the popup to where its selection is now, and nothing else.
+   */
+  private _move(): void {
+    const placed = this._placed;
+    // During a drag the pointer up shows the popup, as in `_show`.
+    if (!placed || this._pressed) {
+      return;
+    }
+    try {
+      this._popup.placeAt(
+        placed.editor.getCoordinateForPosition(placed.end),
+        placed.widget.content.node.getBoundingClientRect()
+      );
+    } catch {
+      // The document changed under the popup.
+      this._hide();
+    }
+  }
+
+  private _hide(): void {
+    this._popup.context = null;
+    this._placed = null;
   }
 
   private _onSelectionChanged(
@@ -321,7 +351,7 @@ export class SelectionPopupController {
 
   private _onDismissed(): void {
     this._dismissed = this._watcher.selection;
-    this._popup.context = null;
+    this._hide();
   }
 
   private _onPointerDown = (event: PointerEvent): void => {
@@ -353,7 +383,7 @@ export class SelectionPopupController {
       editor.getOffsetAt(editor.getSelection().start) ===
         editor.getOffsetAt(editor.getSelection().end);
     if (collapsed) {
-      this._popup.context = null;
+      this._hide();
       return;
     }
     this._show();
@@ -373,6 +403,12 @@ export class SelectionPopupController {
   private _pressed = false;
   private _pressTarget: Node | null = null;
   private _dismissed: SelectionWatcher.Selection | null = null;
+  // What the popup is placed next to, or `null` while it has no context.
+  private _placed: {
+    editor: IEditor;
+    widget: DocumentWidget;
+    end: SelectionWatcher.Selection['end'];
+  } | null = null;
   private _frame = 0;
 }
 

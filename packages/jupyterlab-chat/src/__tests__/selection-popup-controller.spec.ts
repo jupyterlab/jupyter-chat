@@ -24,13 +24,15 @@ class FakeEditor {
   constructor(public source: string) {}
 
   selected = { start: 0, end: 0 };
+  // Where the text starts, in pixels: changes when the editor scrolls.
+  top = 200;
 
   // The coordinates depend on the position: a test can tell which one is asked.
   getCoordinateForPosition({ line, column }: Position) {
     return {
       left: 100 + column,
-      top: 200 + 20 * line,
-      bottom: 220 + 20 * line
+      top: this.top + 20 * line,
+      bottom: this.top + 20 + 20 * line
     };
   }
 
@@ -77,7 +79,15 @@ function makeWidget(editor: FakeEditor, extra: object = {}) {
 }
 
 class FakePopup {
-  context: SelectionActionContext | null = null;
+  setContext = jest.fn();
+  get context(): SelectionActionContext | null {
+    return this._context;
+  }
+  set context(value: SelectionActionContext | null) {
+    this.setContext(value);
+    this._context = value;
+  }
+  private _context: SelectionActionContext | null = null;
   placeAt = jest.fn();
   dismissed = new Signal<unknown, 'escape' | 'outside' | 'run'>(this);
 }
@@ -215,6 +225,29 @@ describe('SelectionPopupController', () => {
       expect(popup.context?.cellId).toBe('c1');
       expect(popup.context?.cellType).toBe('code');
       expect(popup.context?.selection.content).toBe('print(1)');
+    });
+  });
+
+  describe('reposition', () => {
+    it('should only move the popup, without setting its context again', () => {
+      watcher.select(selectionOf(editor, 0, 8));
+      popup.setContext.mockClear();
+
+      editor.top = 50;
+      controller.reposition();
+      jest.runOnlyPendingTimers();
+      expect(shown()).toBe(2);
+      expect(popup.placeAt).toHaveBeenLastCalledWith(
+        { left: 108, top: 50, bottom: 70 },
+        { left: 0, top: 0, right: 800, bottom: 600 }
+      );
+      expect(popup.setContext).not.toHaveBeenCalled();
+
+      // During a drag, the pointer up shows it.
+      fire(widget.node, 'pointerdown');
+      controller.reposition();
+      jest.runOnlyPendingTimers();
+      expect(shown()).toBe(2);
     });
   });
 
