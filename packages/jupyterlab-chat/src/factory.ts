@@ -83,7 +83,11 @@ export class ChatWidgetFactory extends ABCWidgetFactory<
     }
     return new LabChatPanel({
       context,
-      content: new ChatWidget(context)
+      content: new ChatWidget(context),
+      // Keep the loading spinner until the chat is usable.
+      // The document context is not enough: without RTC, the WebSocket which provides
+      // the messages is only opened once the context is ready.
+      reveal: context.model.ready.catch(() => undefined)
     });
   }
 
