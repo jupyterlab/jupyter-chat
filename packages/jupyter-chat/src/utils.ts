@@ -18,7 +18,14 @@ import { Widget } from '@lumino/widgets';
 import { IChatPanel } from './tokens';
 import { IAttachmentSelection, IUser } from './types';
 
-const MENTION_CLASS = 'jp-chat-mention';
+/**
+ * The class of the mentions in the rendered messages.
+ *
+ * It is added to the markdown before it is sanitized, so it must not start with
+ * a prefix reserved by JupyterLab ('jp-', 'lm-', 'cm-'...), otherwise the
+ * sanitizer removes it (JupyterLab >= 4.6.7).
+ */
+const MENTION_CLASS = 'jupyter-chat-mention';
 
 /**
  * Gets the editor instance used by a document widget. Returns `null` if unable.
@@ -104,7 +111,9 @@ export function replaceMentionToSpan(content: string, user: IUser): string {
     return content;
   }
   const mention = '@' + user.mention_name;
-  const regex = new RegExp(mention, 'g');
+  // Match the whole mention only, not the start of a longer one (@Dan in @Daniel).
+  const escaped = mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`${escaped}(?![\\p{L}\\p{N}_-])`, 'gu');
   const mentionEl = `<span class="${MENTION_CLASS}"> ${mention} </span>`;
   return content.replace(regex, mentionEl);
 }

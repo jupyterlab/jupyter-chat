@@ -12,7 +12,7 @@ import {
   IChatModel,
   IChatContext
 } from '../model';
-import { INewMessage } from '../types';
+import { INewMessage, IUser } from '../types';
 
 export class MockChatContext
   extends AbstractChatContext
@@ -24,6 +24,10 @@ export class MockChatContext
 }
 
 export class MockChatModel extends AbstractChatModel implements IChatModel {
+  readonly user: IUser = { username: 'me' };
+  updateMessage = jest.fn();
+  deleteMessage = jest.fn();
+
   sendMessage(message: INewMessage): null {
     // No-op
     return null;

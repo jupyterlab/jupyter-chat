@@ -6,7 +6,8 @@
 import { PromiseDelegate } from '@lumino/coreutils';
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { MessageRenderer } from './message-renderer';
+import { MessageRenderer, RENDERED_CLASS } from './message-renderer';
+import { MessageToolbar } from './toolbar';
 import { AttachmentPreviewList } from '../attachments';
 import { ChatInput } from '../input';
 import { useChatContext } from '../../context';
@@ -28,6 +29,10 @@ type ChatMessageProps = {
    * The index of the message in the list.
    */
   index: number;
+  /**
+   * Whether the message should be rendered as plain text.
+   */
+  renderAsText?: boolean;
 };
 
 /**
@@ -45,6 +50,11 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
   const [deleted, setDeleted] = useState<boolean>(false);
   const [canEdit, setCanEdit] = useState<boolean>(false);
   const [canDelete, setCanDelete] = useState<boolean>(false);
+
+  const renderAsText = props.renderAsText && !message.mime_model;
+  const canEditMessage = canEdit && !message.mime_model;
+  const isEditing =
+    edit && canEditMessage && !!model.getEditionModel(message.id);
 
   // Look if the message can be deleted or edited.
   useEffect(() => {
@@ -87,7 +97,7 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
 
   // Create an input model only if the message is edited.
   const startEdition = useCallback((): void => {
-    if (!canEdit || !(typeof message.body === 'string')) {
+    if (!canEditMessage || !(typeof message.body === 'string')) {
       return;
     }
     let body = message.body;
@@ -112,13 +122,19 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
     });
     model.addEditionModel(message.id, inputModel);
     setEdit(true);
-  }, [canEdit, model, message]);
+  }, [canEditMessage, model, message]);
 
   // Cancel the current edition of the message.
   const cancelEdition = useCallback((): void => {
     model.getEditionModel(message.id)?.dispose();
     setEdit(false);
   }, [model, message]);
+
+  useEffect(() => {
+    if (edit && message.mime_model) {
+      cancelEdition();
+    }
+  }, [cancelEdition, edit, message.mime_model]);
 
   // Update the content of the message.
   const updateMessage = useCallback(
@@ -129,14 +145,13 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
         return;
       }
 
-      // Update the message
-      const updatedMessage = { ...message };
-      if (newMessage.body) {
-        updatedMessage.body = newMessage.body;
-      }
-      if (newMessage.attachments) {
-        updatedMessage.attachments = newMessage.attachments;
-      }
+      // Update the message. The input model omits the attachments when there are
+      // none, so default to an empty list to drop the ones that were removed.
+      const updatedMessage = {
+        ...message,
+        body: newMessage.body ?? '',
+        attachments: newMessage.attachments ?? []
+      };
       if (newMessage.mentions) {
         updatedMessage.mentions = newMessage.mentions;
       }
@@ -160,10 +175,10 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
   );
 
   useEffect(() => {
-    if (deleted) {
+    if (deleted || (renderAsText && !isEditing)) {
       renderedDelegate.resolve();
     }
-  }, [deleted, renderedDelegate]);
+  }, [deleted, isEditing, renderAsText, renderedDelegate]);
 
   // Empty if the message has been deleted.
   if (deleted) {
@@ -172,21 +187,28 @@ export function ChatMessageBase(props: ChatMessageProps): JSX.Element {
 
   return (
     <div data-index={props.index} className={MESSAGE_CONTAINER_CLASS}>
-      {edit && canEdit && model.getEditionModel(message.id) ? (
+      {isEditing ? (
         <ChatInput
           onCancel={() => cancelEdition()}
           model={model.getEditionModel(message.id)!}
           edit={true}
         />
       ) : (
-        <MessageRenderer
-          message={message}
-          edit={canEdit ? startEdition : undefined}
-          delete={canDelete ? () => deleteMessage(message.id) : undefined}
-          rendered={renderedDelegate}
-        />
+        <>
+          {renderAsText ? (
+            <div className={`${RENDERED_CLASS} jp-chat-plain-text-message`}>
+              {message.body}
+            </div>
+          ) : (
+            <MessageRenderer message={message} rendered={renderedDelegate} />
+          )}
+          <MessageToolbar
+            edit={canEditMessage ? startEdition : undefined}
+            delete={canDelete ? () => deleteMessage(message.id) : undefined}
+          />
+        </>
       )}
-      {message.attachments && !edit && (
+      {message.attachments && !isEditing && (
         // Display the attachments only if message is not edited, otherwise the
         // input component display them.
         <AttachmentPreviewList attachments={message.attachments} />

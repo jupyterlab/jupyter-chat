@@ -7,6 +7,8 @@ import { expect, galata, test } from '@jupyterlab/galata';
 import { Locator } from '@playwright/test';
 
 import {
+  exposeDepsJs,
+  getPlugin,
   openChat,
   openChatToSide,
   openSettings,
@@ -18,21 +20,42 @@ const SIDEPANEL_WIDTH = 560;
 
 test.describe('#sidepanel', () => {
   test.describe('#initialization', () => {
+    // Use an empty directory, so that no chat is available. Chat files created
+    // by other test files in the shared root directory would otherwise be
+    // listed. See https://github.com/jupyterlab/jupyter-chat/issues/471.
+    test.use({
+      mockSettings: {
+        ...galata.DEFAULT_SETTINGS,
+        'jupyterlab-chat-extension:factory': {
+          defaultDirectory: 'sidepanel-empty'
+        }
+      }
+    });
+
+    test.afterEach(async ({ page }) => {
+      if (await page.filebrowser.contents.directoryExists('sidepanel-empty')) {
+        await page.filebrowser.contents.deleteDirectory('sidepanel-empty');
+      }
+    });
+
     test('should contain the chat panel icon', async ({ page }) => {
       const chatIcon = page.getByTitle('Jupyter Chat');
       expect(chatIcon).toHaveCount(1);
       expect(await chatIcon.screenshot()).toMatchSnapshot('chat_icon.png');
     });
 
-    test('chat panel should contain a toolbar', async ({ page }) => {
+    test('chat panel toolbar should be hidden without chat', async ({
+      page
+    }) => {
       const panel = await openSidePanel(page);
       const toolbar = panel.locator('> .jp-Toolbar');
       await expect(toolbar).toHaveCount(1);
+      await expect(toolbar).toBeHidden();
 
-      const items = toolbar.locator('.jp-Toolbar-item');
-      await expect(items).toHaveCount(2);
-      await expect(items.first()).toHaveClass(/.jp-chat-add/);
-      await expect(items.last()).toHaveClass(/.jp-chat-open/);
+      // The button to create a chat is in the placeholder.
+      await expect(
+        panel.locator('.jp-chat-placeholder .jp-chat-add')
+      ).toBeVisible();
     });
 
     test('chat panel should not contain a chat at init', async ({ page }) => {
@@ -43,14 +66,47 @@ test.describe('#sidepanel', () => {
   });
 
   test.describe('#creation', () => {
+    const CHAT_DIR = 'sidepanel-creation';
+
+    test.use({
+      mockSettings: {
+        ...galata.DEFAULT_SETTINGS,
+        'jupyterlab-chat-extension:factory': {
+          defaultDirectory: CHAT_DIR
+        }
+      }
+    });
+
+    test.afterEach(async ({ page }) => {
+      if (await page.filebrowser.contents.directoryExists(CHAT_DIR)) {
+        await page.filebrowser.contents.deleteDirectory(CHAT_DIR);
+      }
+    });
+
     test('should create an untitled chat', async ({ page }) => {
+      // The default directory is applied asynchronously after the application is
+      // restored. Wait for it, otherwise the chat may be created in the root
+      // directory.
+      await page.evaluate(exposeDepsJs({ getPlugin }));
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const widgetConfig = await window.getPlugin(
+              'jupyterlab-chat-extension:widget-config'
+            );
+            return widgetConfig.config.defaultDirectory;
+          })
+        )
+        .toBe(CHAT_DIR);
+
       const panel = await openSidePanel(page);
-      const addButton = panel.locator(
-        '> .jp-Toolbar .jp-Toolbar-item.jp-chat-add'
-      );
+      const addButton = panel.locator('.jp-chat-placeholder .jp-chat-add');
       await addButton.click();
       await page.waitForCondition(
-        async () => await page.filebrowser.contents.fileExists('untitled.chat')
+        async () =>
+          await page.filebrowser.contents.fileExists(
+            `${CHAT_DIR}/untitled.chat`
+          )
       );
 
       const chatToolbar = panel.locator(
@@ -61,10 +117,15 @@ test.describe('#sidepanel', () => {
         chatToolbar.locator('.jp-chat-sidepanel-widget-title')
       ).toHaveText('untitled');
 
-      // Cleanup files
-      if (await page.filebrowser.contents.fileExists('untitled.chat')) {
-        await page.filebrowser.contents.deleteFile('untitled.chat');
-      }
+      // The toolbar is displayed when a chat is opened.
+      const toolbar = panel.locator('> .jp-Toolbar');
+      await expect(toolbar).toBeVisible();
+      await expect(
+        toolbar.locator('.jp-Toolbar-item.jp-chat-add')
+      ).toBeVisible();
+      await expect(
+        toolbar.locator('.jp-Toolbar-item.jp-chat-open')
+      ).toBeVisible();
     });
   });
 
@@ -115,6 +176,22 @@ test.describe('#sidepanel', () => {
 
       await expect(chatList.locator('li')).toHaveCount(1);
       await expect(chatList.locator('li').last()).toHaveText(name);
+    });
+
+    test('should show the toolbar items when chats exist', async ({ page }) => {
+      panel = await openSidePanel(page);
+      await expect(
+        panel.locator('.jp-chat-placeholder-chat-item', { hasText: name })
+      ).toBeVisible();
+
+      const toolbar = panel.locator('> .jp-Toolbar');
+      await expect(toolbar).toBeVisible();
+      await expect(
+        toolbar.locator('.jp-Toolbar-item.jp-chat-add')
+      ).toBeVisible();
+      await expect(
+        toolbar.locator('.jp-Toolbar-item.jp-chat-open')
+      ).toBeVisible();
     });
 
     test('should attach a spinner while loading the chat', async ({ page }) => {
@@ -178,10 +255,9 @@ test.describe('#sidepanel', () => {
 
       await expect(chatList.locator('li')).toHaveCount(0);
 
-      // creating a chat should populate the list.
-      const addButton = panel.locator(
-        '> .jp-Toolbar .jp-Toolbar-item.jp-chat-add'
-      );
+      // creating a chat should populate the list. Without chat, the button to
+      // create one is in the placeholder.
+      const addButton = panel.locator('.jp-chat-placeholder .jp-chat-add');
       await addButton.click();
 
       await expect(chatList.locator('li')).toHaveCount(1);
