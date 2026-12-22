@@ -117,13 +117,11 @@ const pluginIds = {
  *   null. Only used when the server reports RTC enabled.
  * @param path - the path of the chat file (optional).
  *   If not provided, a new file will be created.
- * @param defaultDirectory - the default directory where to create chats.
  */
 async function createChatModel(
   app: JupyterFrontEnd,
   collaborativeContentProvider: ICollaborativeContentProvider | null,
-  path?: string,
-  defaultDirectory?: string
+  path?: string
 ): Promise<MultiChatPanel.IOpenChatArgs> {
   if (!path) {
     path = (await app.commands.execute(CommandIDs.createChat, {
@@ -1461,12 +1459,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
       translator,
       getChatNames,
       createModel: async (path?: string) => {
-        return createChatModel(
-          app,
-          drive,
-          path,
-          widgetConfig.config.defaultDirectory
-        );
+        return createChatModel(app, drive, path);
       },
       chatCommandRegistry: chatCommandRegistry ?? undefined,
       attachmentOpenerRegistry: attachmentOpenerRegistry ?? undefined,
