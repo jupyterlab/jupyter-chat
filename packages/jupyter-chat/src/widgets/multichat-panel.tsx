@@ -230,6 +230,7 @@ export class MultiChatPanel extends PanelWithToolbar {
       }
       this._loadedModels.delete(name);
       this._chatSelectorPopup?.setLoadedModels(this.getLoadedModelNames());
+      this._updateToolbar();
     }
   }
 
@@ -270,18 +271,24 @@ export class MultiChatPanel extends PanelWithToolbar {
   /**
    * Update the visibility of the toolbar.
    *
-   * When the default placeholder is displayed without any available chat, it
-   * already provides the button to create a chat, and there is no chat to
-   * select, so the toolbar is hidden.
+   * When the default placeholder is displayed without any available chat (neither
+   * listed nor loaded), it already provides the button to create a chat, and there
+   * is no chat to select, so the toolbar is hidden.
    */
   private _updateToolbar(): void {
     const defaultPlaceholderShown =
       !this._placeholderFactory &&
       this._currentWidget !== undefined &&
       !(this._currentWidget instanceof SidePanelWidget);
-    const hasChats = Object.keys(this._chatNames).length > 0;
+    const hasChats =
+      Object.keys(this._chatNames).length > 0 || this._loadedModels.size > 0;
 
-    this.toolbar.setHidden(defaultPlaceholderShown && !hasChats);
+    const hidden = defaultPlaceholderShown && !hasChats;
+    this.toolbar.setHidden(hidden);
+    if (hidden) {
+      // The popup is attached to the document body, it must be hidden explicitly.
+      this._chatSelectorPopup?.hide();
+    }
   }
 
   /**

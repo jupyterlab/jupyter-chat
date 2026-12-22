@@ -7,6 +7,8 @@ import { expect, galata, test } from '@jupyterlab/galata';
 import { Locator } from '@playwright/test';
 
 import {
+  exposeDepsJs,
+  getPlugin,
   openChat,
   openChatToSide,
   openSettings,
@@ -82,6 +84,21 @@ test.describe('#sidepanel', () => {
     });
 
     test('should create an untitled chat', async ({ page }) => {
+      // The default directory is applied asynchronously after the application is
+      // restored. Wait for it, otherwise the chat may be created in the root
+      // directory.
+      await page.evaluate(exposeDepsJs({ getPlugin }));
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const widgetConfig = await window.getPlugin(
+              'jupyterlab-chat-extension:widget-config'
+            );
+            return widgetConfig.config.defaultDirectory;
+          })
+        )
+        .toBe(CHAT_DIR);
+
       const panel = await openSidePanel(page);
       const addButton = panel.locator('.jp-chat-placeholder .jp-chat-add');
       await addButton.click();

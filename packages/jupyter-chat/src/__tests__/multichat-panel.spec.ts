@@ -231,6 +231,38 @@ describe('MultiChatPanel', () => {
       panel.dispose();
     });
 
+    it('should show the toolbar until the last loaded chat is closed', async () => {
+      const panel = await createPanel({});
+      panel.open({ model: new MockChatModel(), displayName: 'chat-1' });
+      panel.open({ model: new MockChatModel(), displayName: 'chat-2' });
+
+      // Another chat is still loaded, it must remain selectable.
+      panel.unsetLoadedModel('chat-2');
+      expect(panel.current).toBeUndefined();
+      expect(panel.toolbar.isHidden).toBe(false);
+
+      panel.unsetLoadedModel('chat-1');
+      expect(panel.toolbar.isHidden).toBe(true);
+      panel.dispose();
+    });
+
+    it('should hide the selector popup along with the toolbar', async () => {
+      const panel = await createPanel({});
+      const popup = (panel as any)._chatSelectorPopup;
+      panel.open({ model: new MockChatModel(), displayName: 'chat-1' });
+      panel.open({ model: new MockChatModel(), displayName: 'chat-2' });
+      popup.show();
+
+      // The toolbar is still displayed, the popup should remain open.
+      panel.unsetLoadedModel('chat-2');
+      expect(popup.isHidden).toBe(false);
+
+      panel.unsetLoadedModel('chat-1');
+      expect(panel.toolbar.isHidden).toBe(true);
+      expect(popup.isHidden).toBe(true);
+      panel.dispose();
+    });
+
     it('should update the toolbar when the chat list changes', async () => {
       const getChatNames = jest.fn().mockResolvedValue({});
       const panel = await createPanel({}, { getChatNames });
