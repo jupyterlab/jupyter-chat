@@ -3,7 +3,26 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
-import { resolveChatRenamePath } from '../utils';
+import { resolveChatDirectory, resolveChatRenamePath } from '../utils';
+
+describe('resolveChatDirectory', () => {
+  it('keeps the requested directory when there is one', () => {
+    expect(resolveChatDirectory('chats', '/home/user')).toBe('chats');
+  });
+
+  it('uses the preferred directory at the server root', () => {
+    expect(resolveChatDirectory('', '/home/user')).toBe('home/user');
+  });
+
+  it('strips surrounding slashes from the preferred directory', () => {
+    expect(resolveChatDirectory(undefined, '/home/user/')).toBe('home/user');
+  });
+
+  it('stays at the server root when no preferred directory is set', () => {
+    expect(resolveChatDirectory('', '/')).toBe('');
+    expect(resolveChatDirectory(undefined, undefined)).toBe('');
+  });
+});
 
 describe('resolveChatRenamePath', () => {
   it('keeps a renamed chat in its original directory', () => {

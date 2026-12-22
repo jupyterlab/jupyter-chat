@@ -44,7 +44,7 @@ import {
   showErrorMessage
 } from '@jupyterlab/apputils';
 import { IEditorLanguageRegistry } from '@jupyterlab/codemirror';
-import { PathExt } from '@jupyterlab/coreutils';
+import { PageConfig, PathExt } from '@jupyterlab/coreutils';
 import { IDefaultFileBrowser } from '@jupyterlab/filebrowser';
 import { ILauncher } from '@jupyterlab/launcher';
 import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
@@ -75,6 +75,7 @@ import {
   getDisplayName,
   hasChatServer,
   isCollaborative,
+  resolveChatDirectory,
   resolveChatRenamePath
 } from 'jupyterlab-chat';
 import { chatCommandRegistryPlugin } from './chat-commands/plugins';
@@ -716,10 +717,17 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
         // dir. Create new chat in file browser cwd if created from main
         // area (launcher, menu, palette).
         if (targetDirectory === undefined) {
+          const preferredPath = PageConfig.getOption('preferredPath');
           if (inSidePanel) {
-            targetDirectory = widgetConfig.config.defaultDirectory ?? '';
+            targetDirectory = resolveChatDirectory(
+              widgetConfig.config.defaultDirectory,
+              preferredPath
+            );
           } else {
-            targetDirectory = filebrowser?.model.path ?? '';
+            targetDirectory = resolveChatDirectory(
+              filebrowser?.model.path,
+              preferredPath
+            );
           }
         }
 

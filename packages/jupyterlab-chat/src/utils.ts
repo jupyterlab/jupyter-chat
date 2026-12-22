@@ -33,6 +33,34 @@ export function getDisplayName(
 }
 
 /**
+ * Resolve the directory in which to create a new chat.
+ *
+ * The current file browser directory is used when there is one. At the server
+ * root that directory is empty, and creating a chat there fails when the root
+ * directory is not writable (e.g. `c.ServerApp.root_dir = "/"`), so the
+ * server's preferred directory is used instead when one is configured.
+ *
+ * @param targetDirectory - the directory requested for the new chat.
+ * @param preferredPath - the server's preferred directory, as exposed by
+ *   `PageConfig.getOption('preferredPath')` (`ServerApp.preferred_dir`). It is
+ *   `/` when no preferred directory is configured.
+ * @returns - the directory to create the chat in, empty for the server root.
+ */
+export function resolveChatDirectory(
+  targetDirectory: string | undefined,
+  preferredPath: string | undefined
+): string {
+  if (targetDirectory) {
+    return targetDirectory;
+  }
+
+  // `preferredPath` is root-relative and `/` when unset, so it only changes
+  // the result when a preferred directory was configured on the server.
+  const preferred = (preferredPath ?? '').replace(/^\/+|\/+$/g, '');
+  return preferred;
+}
+
+/**
  * Resolve the target path for a chat rename.
  *
  * When the new name is a bare basename (the usual case when renaming via the
