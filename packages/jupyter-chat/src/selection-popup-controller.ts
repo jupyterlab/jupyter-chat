@@ -3,21 +3,19 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
-import {
-  IChatModel,
-  IChatPanel,
-  IChatTracker,
-  ISelectionWatcher,
-  SelectionAction,
-  SelectionActionContext,
-  SelectionPopup,
-  SelectionWatcher,
-  getEditor,
-  selectionFromOffsets,
-  selectionsEqual
-} from '@jupyter/chat';
 import { DocumentWidget } from '@jupyterlab/docregistry';
 import { Notebook } from '@jupyterlab/notebook';
+
+import { IChatModel } from './model';
+import { SelectionAction, SelectionActionContext } from './registers';
+import {
+  ISelectionWatcher,
+  SelectionWatcher,
+  selectionsEqual
+} from './selection-watcher';
+import { IChatPanel, IChatTracker } from './tokens';
+import { getEditor, selectionFromOffsets } from './utils';
+import { SelectionPopup } from './widgets';
 
 /**
  * The editor of a cell, or of a file.

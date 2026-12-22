@@ -3,15 +3,12 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
-import {
-  IChatPanel,
-  SelectionAction,
-  SelectionActionContext,
-  SelectionWatcher
-} from '@jupyter/chat';
 import { Signal } from '@lumino/signaling';
 
+import { SelectionAction, SelectionActionContext } from '../registers';
 import { SelectionPopupController } from '../selection-popup-controller';
+import { SelectionWatcher } from '../selection-watcher';
+import { IChatPanel } from '../tokens';
 
 const SOURCE = 'print(1)\nprint(2)\nprint(3)';
 

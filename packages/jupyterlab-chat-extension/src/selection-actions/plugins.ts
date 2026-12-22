@@ -12,8 +12,10 @@ import {
   MultiChatPanel,
   SelectionActionRegistry,
   SelectionPopup,
+  SelectionPopupController,
   TRANSLATION_DOMAIN,
-  getEditor
+  getEditor,
+  resolveSelectionDestination
 } from '@jupyter/chat';
 import { JupyterFrontEndPlugin } from '@jupyterlab/application';
 import { ICommandPalette } from '@jupyterlab/apputils';
@@ -24,9 +26,7 @@ import {
   CommandIDs,
   IMultiChatPanel,
   ISelectionWatcherToken,
-  IWidgetConfig,
-  SelectionPopupController,
-  resolveSelectionDestination
+  IWidgetConfig
 } from 'jupyterlab-chat';
 
 /**
