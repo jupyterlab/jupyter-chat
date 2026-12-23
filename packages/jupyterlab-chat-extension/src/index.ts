@@ -80,8 +80,7 @@ import {
   getChatTitleFromContent,
   hasChatServer,
   isCollaborative,
-  resolveChatDirectory,
-  resolveChatRenamePath
+  resolveChatDirectory
 } from 'jupyterlab-chat';
 import { chatCommandRegistryPlugin } from './chat-commands/plugins';
 import { emojiCommandsPlugin } from './chat-commands/providers/emoji';
