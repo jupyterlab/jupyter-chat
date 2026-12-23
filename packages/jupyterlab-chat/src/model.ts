@@ -23,7 +23,7 @@ import { Debouncer } from '@lumino/polling';
 import { ISignal, Signal } from '@lumino/signaling';
 
 import { enforceAutosaveEnabled } from './autosave';
-import { ILabChatModel, IWidgetConfig } from './token';
+import { ILabChatModel, IServerSavedRevision, IWidgetConfig } from './token';
 import { WebSocketHandler } from './websocket-handler';
 import { IChatChanges, IYmessage, YChat } from './ychat';
 
@@ -273,6 +273,20 @@ export class LabChatModel
   }
   set readOnly(value: boolean) {
     this._readOnly = value;
+  }
+
+  /**
+   * The latest file revision saved to disk by the WebSocket chat server.
+   */
+  get serverSavedRevision(): IServerSavedRevision | null {
+    return this._serverSavedRevision;
+  }
+
+  /**
+   * Record (or clear) the latest revision persisted by the chat server.
+   */
+  setServerSavedRevision(revision: IServerSavedRevision | null): void {
+    this._serverSavedRevision = revision;
   }
 
   // Declaring `set id` in this subclass shadows the base class's accessor
@@ -891,6 +905,7 @@ export class LabChatModel
 
   // Web socket to use if RTC is not available
   private _wsHandler: WebSocketHandler | null = null;
+  private _serverSavedRevision: IServerSavedRevision | null = null;
 
   // Debouncer used to save file from the frontend if RTC and web socket are not
   // available (e.g. jupyterlite).

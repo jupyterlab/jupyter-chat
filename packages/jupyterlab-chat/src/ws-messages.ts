@@ -18,7 +18,7 @@ import { IAttachment, IMimeModelBody, IUser } from '@jupyter/chat';
  * ClientChatWsMessage = IClientSendMessage | IClientEditMessage
  * ServerChatWsMessage = IServerConnectionMessage | IServerMessageMessage
  *                     | IServerUsersMessage | IServerMetadataMessage
- *                     | IServerWritingMessage
+ *                     | IServerWritingMessage | IServerSavedMessage
  * ```
  *
  * This mirrors the backend definition in
@@ -87,6 +87,8 @@ export interface IServerConnectionMessage {
   user: IUser;
   messages: IWireMessage[];
   users: Record<string, IUser>;
+  saved_hash?: string;
+  hash_algorithm?: string;
 }
 
 export interface IServerMessageMessage {
@@ -116,11 +118,19 @@ export interface IServerWritingMessage {
   typingIndicator?: string;
 }
 
+export interface IServerSavedMessage {
+  type: typeof SERVER;
+  action: 'saved';
+  hash: string;
+  hash_algorithm: string;
+}
+
 export type IServerChatWsMessage =
   | IServerConnectionMessage
   | IServerMessageMessage
   | IServerUsersMessage
   | IServerMetadataMessage
-  | IServerWritingMessage;
+  | IServerWritingMessage
+  | IServerSavedMessage;
 
 export type IChatWsMessage = IClientChatWsMessage | IServerChatWsMessage;

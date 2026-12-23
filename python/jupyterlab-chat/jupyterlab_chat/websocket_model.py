@@ -1,6 +1,7 @@
 # Copyright (c) Jupyter Development Team.
 # Distributed under the terms of the Modified BSD License.
 
+import hashlib
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from tornado import websocket
 from .ws_messages import (
     ServerMessageMessage,
     ServerMetadataMessage,
+    ServerSavedMessage,
     ServerUsersMessage,
     ServerWritingMessage,
     to_wire,
@@ -58,9 +60,13 @@ class WsChatModel(BaseChatModel):
         path: str,
         root_dir: Path,
         event_logger: EventLogger | None = None,
+        hash_algorithm: str = "sha256",
     ):
+        hashlib.new(hash_algorithm)
         self.path = path
         self.root_dir = root_dir
+        self._hash_algorithm = hash_algorithm
+        self._last_saved_hash: str | None = None
         self.handlers: dict[str, websocket.WebSocketHandler] = {}
         # Number of open ``keep_alive()`` contexts. While > 0 the ChatManager
         # will not free this model even with no connected clients (see
@@ -114,10 +120,31 @@ class WsChatModel(BaseChatModel):
         self._metadata.setdefault("id", uuid.uuid4().hex)
         self._indexes_by_id = {m["id"]: i for i, m in enumerate(self._messages) if "id" in m}
 
+    @property
+    def hash_algorithm(self) -> str:
+        """The digest algorithm used for server-saved revision hashes."""
+        return self._hash_algorithm
+
+    @property
+    def last_saved_hash(self) -> str | None:
+        """The hex digest produced by the most recent :meth:`save` call."""
+        return self._last_saved_hash
+
     def save(self) -> None:
         full_path = self.root_dir / self.path
-        with open(full_path, "w", encoding="utf-8") as f:
-            json.dump(self.to_dict(), f, indent=2)
+        content_bytes = json.dumps(self.to_dict(), indent=2).encode("utf-8")
+        with open(full_path, "wb") as f:
+            f.write(content_bytes)
+        file_hash = hashlib.new(self._hash_algorithm, content_bytes).hexdigest()
+        self._last_saved_hash = file_hash
+        self.broadcast(
+            to_wire(
+                ServerSavedMessage(
+                    hash=file_hash,
+                    hash_algorithm=self._hash_algorithm,
+                )
+            )
+        )
 
     def broadcast(self, message: str) -> None:
         for handler in list(self.handlers.values()):

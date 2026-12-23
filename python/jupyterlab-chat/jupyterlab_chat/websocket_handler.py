@@ -133,6 +133,10 @@ class WSChatHandler(JupyterHandler, websocket.WebSocketHandler):
                     user=asdict(user),
                     messages=[model.resolve_message(m) for m in model._messages],
                     users=model._users,
+                    saved_hash=model.last_saved_hash,
+                    hash_algorithm=(
+                        model.hash_algorithm if model.last_saved_hash else None
+                    ),
                 )
             )
         )

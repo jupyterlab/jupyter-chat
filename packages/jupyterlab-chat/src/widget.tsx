@@ -8,6 +8,7 @@ import { Notification } from '@jupyterlab/apputils';
 import { DocumentWidget } from '@jupyterlab/docregistry';
 
 import { LabChatModel } from './model';
+import { installWsSaveReconciliation } from './save-reconciliation';
 
 const MAIN_PANEL_CLASS = 'jp-lab-chat-main-panel';
 const TITLE_UNREAD_CLASS = 'jp-lab-chat-title-unread';
@@ -23,6 +24,9 @@ export class LabChatPanel
     super(options);
     this.addClass(MAIN_PANEL_CLASS);
     this.model.name = this.context.localPath;
+    if (!this.model.collaborative) {
+      installWsSaveReconciliation(this.context, this.model);
+    }
     this.model.unreadChanged.connect(this._unreadChanged);
     // The context is ready once the document content has been loaded, which is
     // when the chat can be given an ID and become usable.
