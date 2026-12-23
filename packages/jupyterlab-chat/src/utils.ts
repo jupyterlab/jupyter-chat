@@ -55,3 +55,29 @@ export function validTitle(value: unknown): string | undefined {
 export function getChatPath(model: IChatModel): string | undefined {
   return (model as ILabChatModel).path;
 }
+/**
+ * Resolve the directory in which to create a new chat.
+ *
+ * Used when the usual source of a directory is empty. At the server root the
+ * file browser's directory is empty, and creating a chat there fails when the
+ * root directory is not writable (e.g. `c.ServerApp.root_dir = "/"`), so the
+ * server's preferred directory is used instead when one is configured.
+ *
+ * @param targetDirectory - the directory requested for the new chat.
+ * @param preferredPath - the server's preferred directory, as exposed by
+ *   `PageConfig.getOption('preferredPath')` (`FileContentsManager.preferred_dir`). It is
+ *   `/` when no preferred directory is configured.
+ * @returns - the directory to create the chat in, empty for the server root.
+ */
+export function resolveChatDirectory(
+  targetDirectory: string | undefined,
+  preferredPath: string | undefined
+): string {
+  if (targetDirectory) {
+    return targetDirectory;
+  }
+
+  // `preferredPath` is root-relative and `/` when unset, so it only changes
+  // the result when a preferred directory was configured on the server.
+  return (preferredPath ?? '').replace(/^\/+|\/+$/g, '');
+}

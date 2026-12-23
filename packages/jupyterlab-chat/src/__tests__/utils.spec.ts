@@ -5,7 +5,30 @@
 
 import { IChatModel } from '@jupyter/chat';
 
-import { getChatPath, getChatTitleFromContent } from '../utils';
+import {
+  getChatPath,
+  getChatTitleFromContent,
+  resolveChatDirectory
+} from '../utils';
+
+describe('resolveChatDirectory', () => {
+  it('keeps the requested directory when there is one', () => {
+    expect(resolveChatDirectory('chats', '/home/user')).toBe('chats');
+  });
+
+  it('uses the preferred directory at the server root', () => {
+    expect(resolveChatDirectory('', '/home/user')).toBe('home/user');
+  });
+
+  it('strips surrounding slashes from the preferred directory', () => {
+    expect(resolveChatDirectory(undefined, '/home/user/')).toBe('home/user');
+  });
+
+  it('stays at the server root when no preferred directory is set', () => {
+    expect(resolveChatDirectory('', '/')).toBe('');
+    expect(resolveChatDirectory(undefined, undefined)).toBe('');
+  });
+});
 
 describe('getChatPath', () => {
   it('returns the path of the model', () => {
