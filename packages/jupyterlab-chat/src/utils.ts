@@ -4,9 +4,8 @@
  */
 
 import { IChatModel } from '@jupyter/chat';
-import { PathExt } from '@jupyterlab/coreutils';
 
-import { chatFileType, ILabChatModel } from './token';
+import { ILabChatModel } from './token';
 
 /**
  * The chat-level metadata key holding the optional title of the chat.
@@ -56,7 +55,6 @@ export function validTitle(value: unknown): string | undefined {
 export function getChatPath(model: IChatModel): string | undefined {
   return (model as ILabChatModel).path;
 }
-
 /**
  * Resolve the directory in which to create a new chat.
  *
@@ -82,37 +80,4 @@ export function resolveChatDirectory(
   // `preferredPath` is root-relative and `/` when unset, so it only changes
   // the result when a preferred directory was configured on the server.
   return (preferredPath ?? '').replace(/^\/+|\/+$/g, '');
-}
-
-/**
- * Resolve the target path for a chat rename.
- *
- * When the new name is a bare basename (the usual case when renaming via the
- * dialog), the chat must stay in the same directory as the original file.
- * Otherwise `Contents.rename` treats the name as root-relative and moves the
- * chat out of its directory (e.g. the configured `defaultDirectory`).
- *
- * @param oldPath - the current path of the chat file (e.g. `chats/untitled.chat`).
- * @param newName - the new name or path entered by the user (e.g. `test`).
- * @returns - the resolved path, with the `.chat` extension ensured and the
- *   original directory preserved when `newName` has no directory component.
- */
-export function resolveChatRenamePath(
-  oldPath: string,
-  newName: string
-): string {
-  let newPath = newName;
-
-  // Ensure the `.chat` extension.
-  if (!newPath.endsWith(chatFileType.extensions[0])) {
-    newPath = `${newPath}${chatFileType.extensions[0]}`;
-  }
-
-  // Bare basename (no separator) -> keep it in the original file's directory.
-  // An explicit directory in `newName` is respected as-is.
-  if (!newPath.includes('/')) {
-    newPath = PathExt.join(PathExt.dirname(oldPath), newPath);
-  }
-
-  return newPath;
 }

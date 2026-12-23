@@ -5,12 +5,7 @@
 
 import { IChatModel } from '@jupyter/chat';
 
-import {
-  getChatPath,
-  getChatTitleFromContent,
-  resolveChatDirectory,
-  resolveChatRenamePath
-} from '../utils';
+import { getChatPath, getChatTitleFromContent, resolveChatDirectory } from '../utils';
 
 describe('resolveChatDirectory', () => {
   it('keeps the requested directory when there is one', () => {
@@ -28,36 +23,6 @@ describe('resolveChatDirectory', () => {
   it('stays at the server root when no preferred directory is set', () => {
     expect(resolveChatDirectory('', '/')).toBe('');
     expect(resolveChatDirectory(undefined, undefined)).toBe('');
-  });
-});
-
-describe('resolveChatRenamePath', () => {
-  it('keeps a renamed chat in its original directory', () => {
-    expect(resolveChatRenamePath('chats/untitled.chat', 'test')).toBe(
-      'chats/test.chat'
-    );
-  });
-
-  it('ensures the .chat extension', () => {
-    expect(resolveChatRenamePath('chats/untitled.chat', 'test.chat')).toBe(
-      'chats/test.chat'
-    );
-  });
-
-  it('leaves root-level chats at the root', () => {
-    expect(resolveChatRenamePath('untitled.chat', 'test')).toBe('test.chat');
-  });
-
-  it('respects an explicit directory in the new name', () => {
-    expect(resolveChatRenamePath('chats/untitled.chat', 'archive/test')).toBe(
-      'archive/test.chat'
-    );
-  });
-
-  it('preserves nested directories', () => {
-    expect(resolveChatRenamePath('chats/2024/untitled.chat', 'test')).toBe(
-      'chats/2024/test.chat'
-    );
   });
 });
 
