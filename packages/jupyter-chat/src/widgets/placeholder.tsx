@@ -13,6 +13,7 @@ import { ISignal } from '@lumino/signaling';
 import React, { useEffect, useState } from 'react';
 
 import { useTranslator } from '../context';
+import { ChatsInfo } from '../types';
 
 /**
  * The default placeholder widget.
@@ -39,15 +40,16 @@ export namespace Placeholder {
    */
   export interface IProps {
     /**
-     * The initial chat names.
+     * The initial chats, as an object mapping the chat keys to their display
+     * information (name and optional tooltip).
      */
-    chatNames: { [name: string]: string };
+    chatNames: ChatsInfo;
     /**
-     * A callback to open an existing chat by name.
+     * A callback to open an existing chat by key.
      *
-     * @param name - the display name of the chat to open.
+     * @param key - the key of the chat to open.
      */
-    open: (name: string) => Promise<void>;
+    open: (key: string) => Promise<void>;
     /**
      * A callback to create and open a new chat. When provided, a button to
      * create a chat is displayed if no chat is available.
@@ -56,7 +58,7 @@ export namespace Placeholder {
     /**
      * An optional signal emitting when the chat list changes.
      */
-    chatNamesChanged?: ISignal<any, { [name: string]: string }>;
+    chatNamesChanged?: ISignal<any, ChatsInfo>;
     /**
      * An optional translation bundle.
      */
@@ -70,15 +72,13 @@ export namespace Placeholder {
 const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
   const trans = props.trans ?? useTranslator();
 
-  const [chatNames, setChatNames] = useState<{ [name: string]: string }>(
-    props.chatNames
-  );
+  const [chatNames, setChatNames] = useState<ChatsInfo>(props.chatNames);
 
   useEffect(() => {
     if (!props.chatNamesChanged) {
       return;
     }
-    const onChanged = (_: any, names: { [name: string]: string }) => {
+    const onChanged = (_: any, names: ChatsInfo) => {
       setChatNames(names);
     };
     props.chatNamesChanged.connect(onChanged);
@@ -87,16 +87,18 @@ const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
     };
   }, [props.chatNamesChanged]);
 
-  const names = Object.keys(chatNames).sort((a, b) => a.localeCompare(b));
+  const chats = Object.entries(chatNames).sort(([, a], [, b]) =>
+    a.name.localeCompare(b.name)
+  );
 
   return (
     <div className="jp-chat-placeholder">
       <h3>
-        {names.length > 0
+        {chats.length > 0
           ? trans.__('No chat open, pick one')
           : trans.__('There is no chat available yet, create a new one')}
       </h3>
-      {names.length === 0 && props.onCreate && (
+      {chats.length === 0 && props.onCreate && (
         <div className="jp-chat-placeholder-hint">
           <ToolbarButtonComponent
             label={trans.__('New chat')}
@@ -107,13 +109,14 @@ const PlaceholderComponent = (props: Placeholder.IProps): JSX.Element => {
           />
         </div>
       )}
-      {names.length > 0 && (
+      {chats.length > 0 && (
         <div className="jp-chat-placeholder-list">
-          {names.map(name => (
-            <div key={name}>
+          {chats.map(([key, { name, tooltip }]) => (
+            <div key={key}>
               <button
                 className="jp-chat-placeholder-chat-item"
-                onClick={() => props.open(name)}
+                onClick={() => props.open(key)}
+                title={tooltip ?? name}
               >
                 {name}
               </button>

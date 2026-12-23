@@ -113,9 +113,7 @@ test.describe('#sidepanel', () => {
         '.jp-chat-sidepanel-widget .jp-chat-sidepanel-widget-toolbar'
       );
       await expect(chatToolbar).toBeAttached();
-      await expect(
-        chatToolbar.locator('.jp-chat-sidepanel-widget-title')
-      ).toHaveText('untitled');
+      await expect(chatToolbar.locator('.jp-chat-name')).toHaveText('untitled');
 
       // The toolbar is displayed when a chat is opened.
       const toolbar = panel.locator('> .jp-Toolbar');
@@ -221,9 +219,7 @@ test.describe('#sidepanel', () => {
       );
       await expect(chatToolbar).toBeVisible();
       await page.sidebar.setWidth(SIDEPANEL_WIDTH, 'left');
-      await expect(
-        chatToolbar.locator('.jp-chat-sidepanel-widget-title')
-      ).toHaveText(name);
+      await expect(chatToolbar.locator('.jp-chat-name')).toHaveText(name);
 
       const closeButton = chatToolbar.getByTitle('Close the chat');
       await expect(closeButton).toBeVisible();
@@ -317,9 +313,9 @@ test.describe('#sidepanel', () => {
         '.jp-chat-sidepanel-widget .jp-chat-sidepanel-widget-toolbar'
       );
       await expect(chatToolbar).toBeVisible();
-      await expect(
-        chatToolbar.locator('.jp-chat-sidepanel-widget-title')
-      ).toHaveText(FILENAME.split('.')[0]);
+      await expect(chatToolbar.locator('.jp-chat-name')).toHaveText(
+        FILENAME.split('.')[0]
+      );
     });
 
     test('chat should contain the file path', async ({ page }) => {
@@ -340,9 +336,10 @@ test.describe('#sidepanel', () => {
       const chatToolbar = sidePanel.locator(
         '.jp-chat-sidepanel-widget .jp-chat-sidepanel-widget-toolbar'
       );
-      await expect(
-        chatToolbar.locator('.jp-chat-sidepanel-widget-title')
-      ).toHaveText(nestedPath.split('.')[0]);
+      // The name is the file name, the full path being in the tooltip.
+      const chatName = chatToolbar.locator('.jp-chat-name');
+      await expect(chatName).toHaveText(FILENAME.split('.')[0]);
+      await expect(chatName).toHaveAttribute('title', nestedPath);
     });
 
     test('side panel should contain a button to move the chat', async ({
