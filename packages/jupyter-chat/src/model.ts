@@ -119,6 +119,11 @@ export interface IChatModel extends IDisposable {
   readonly messagesUpdated: ISignal<IChatModel, void>;
 
   /**
+   * A signal emitting when new messages are inserted.
+   */
+  readonly messagesAdded?: ISignal<IChatModel, IMessage[]>;
+
+  /**
    * A signal emitting when the messages list is updated.
    */
   readonly configChanged: ISignal<IChatModel, IConfig>;
@@ -569,6 +574,13 @@ export abstract class AbstractChatModel implements IChatModel {
   }
 
   /**
+   * A signal emitting when new messages are inserted.
+   */
+  get messagesAdded(): ISignal<IChatModel, IMessage[]> {
+    return this._messagesAdded;
+  }
+
+  /**
    * A signal emitting when the messages list is updated.
    */
   get configChanged(): ISignal<IChatModel, IConfig> {
@@ -663,7 +675,8 @@ export abstract class AbstractChatModel implements IChatModel {
    */
   messageAdded(message: IMessageContent): void {
     const messageIndex = this._messages.findIndex(msg => msg.id === message.id);
-    if (messageIndex > -1) {
+    const isUpdate = messageIndex > -1;
+    if (isUpdate) {
       // The message is an update of an existing one.
       // Let's remove it to avoid position conflict if timestamp has changed.
       this._messages.splice(messageIndex, 1);
@@ -675,7 +688,12 @@ export abstract class AbstractChatModel implements IChatModel {
       nextMsgIndex = this._messages.length;
     }
     // Insert the message.
-    this.messagesInserted(nextMsgIndex, [message]);
+    this._updatingMessage = isUpdate;
+    try {
+      this.messagesInserted(nextMsgIndex, [message]);
+    } finally {
+      this._updatingMessage = false;
+    }
   }
 
   /**
@@ -715,6 +733,9 @@ export abstract class AbstractChatModel implements IChatModel {
 
     this._addUnreadMessages(unreadIndexes);
     this._messagesUpdated.emit();
+    if (!this._updatingMessage) {
+      this._messagesAdded.emit(formattedMessages);
+    }
   }
 
   /**
@@ -917,6 +938,8 @@ export abstract class AbstractChatModel implements IChatModel {
   private _writers = new Map<string, IChatModel.IWriter>();
   private _messageEditions = new Map<string, IInputModel>();
   private _messagesUpdated = new Signal<IChatModel, void>(this);
+  private _messagesAdded = new Signal<IChatModel, IMessage[]>(this);
+  private _updatingMessage = false;
   private _messageChanged = new Signal<IChatModel, IMessage>(this);
   private _configChanged = new Signal<IChatModel, IConfig>(this);
   private _unreadChanged = new Signal<IChatModel, number[]>(this);
