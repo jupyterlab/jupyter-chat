@@ -5,7 +5,11 @@
 
 import { IChatModel } from '@jupyter/chat';
 
-import { getChatPath, getChatTitleFromContent, resolveChatDirectory } from '../utils';
+import {
+  getChatPath,
+  getChatTitleFromContent,
+  resolveChatDirectory
+} from '../utils';
 
 describe('resolveChatDirectory', () => {
   it('keeps the requested directory when there is one', () => {
