@@ -39,9 +39,14 @@ export interface IChatModel extends IDisposable {
   id?: string;
 
   /**
-   * The chat model name.
+   * The chat model name, which can be displayed in the UI.
    */
   name: string;
+
+  /**
+   * A signal emitting the new name when the chat name changes.
+   */
+  readonly nameChanged: ISignal<IChatModel, string>;
 
   /**
    * The configuration for the chat panel.
@@ -112,6 +117,11 @@ export interface IChatModel extends IDisposable {
    * A signal emitting when the messages list is updated.
    */
   readonly messagesUpdated: ISignal<IChatModel, void>;
+
+  /**
+   * A signal emitting when new messages are inserted.
+   */
+  readonly messagesAdded?: ISignal<IChatModel, IMessage[]>;
 
   /**
    * A signal emitting when the messages list is updated.
@@ -347,13 +357,24 @@ export abstract class AbstractChatModel implements IChatModel {
   }
 
   /**
-   * The chat model name.
+   * The chat model name, which can be displayed in the UI.
    */
   get name(): string {
     return this._name;
   }
   set name(value: string) {
+    if (this._name === value) {
+      return;
+    }
     this._name = value;
+    this._nameChanged.emit(value);
+  }
+
+  /**
+   * A signal emitting the new name when the chat name changes.
+   */
+  get nameChanged(): ISignal<IChatModel, string> {
+    return this._nameChanged;
   }
 
   /**
@@ -553,6 +574,13 @@ export abstract class AbstractChatModel implements IChatModel {
   }
 
   /**
+   * A signal emitting when new messages are inserted.
+   */
+  get messagesAdded(): ISignal<IChatModel, IMessage[]> {
+    return this._messagesAdded;
+  }
+
+  /**
    * A signal emitting when the messages list is updated.
    */
   get configChanged(): ISignal<IChatModel, IConfig> {
@@ -647,7 +675,8 @@ export abstract class AbstractChatModel implements IChatModel {
    */
   messageAdded(message: IMessageContent): void {
     const messageIndex = this._messages.findIndex(msg => msg.id === message.id);
-    if (messageIndex > -1) {
+    const isUpdate = messageIndex > -1;
+    if (isUpdate) {
       // The message is an update of an existing one.
       // Let's remove it to avoid position conflict if timestamp has changed.
       this._messages.splice(messageIndex, 1);
@@ -659,7 +688,12 @@ export abstract class AbstractChatModel implements IChatModel {
       nextMsgIndex = this._messages.length;
     }
     // Insert the message.
-    this.messagesInserted(nextMsgIndex, [message]);
+    this._updatingMessage = isUpdate;
+    try {
+      this.messagesInserted(nextMsgIndex, [message]);
+    } finally {
+      this._updatingMessage = false;
+    }
   }
 
   /**
@@ -699,6 +733,9 @@ export abstract class AbstractChatModel implements IChatModel {
 
     this._addUnreadMessages(unreadIndexes);
     this._messagesUpdated.emit();
+    if (!this._updatingMessage) {
+      this._messagesAdded.emit(formattedMessages);
+    }
   }
 
   /**
@@ -886,6 +923,7 @@ export abstract class AbstractChatModel implements IChatModel {
   private _messagesInViewport: number[] = [];
   private _id: string | undefined;
   private _name: string = '';
+  private _nameChanged = new Signal<IChatModel, string>(this);
   private _config: IConfig;
   protected _trans: TranslationBundle;
   private _readyDelegate = new PromiseDelegate<string>();
@@ -900,6 +938,8 @@ export abstract class AbstractChatModel implements IChatModel {
   private _writers = new Map<string, IChatModel.IWriter>();
   private _messageEditions = new Map<string, IInputModel>();
   private _messagesUpdated = new Signal<IChatModel, void>(this);
+  private _messagesAdded = new Signal<IChatModel, IMessage[]>(this);
+  private _updatingMessage = false;
   private _messageChanged = new Signal<IChatModel, IMessage>(this);
   private _configChanged = new Signal<IChatModel, IConfig>(this);
   private _unreadChanged = new Signal<IChatModel, number[]>(this);
