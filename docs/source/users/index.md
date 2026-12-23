@@ -62,6 +62,17 @@ area, like any other document.
 Opening a chat from the left panel will open it in the left panel.
 ```
 
+### Rename a chat
+
+The name of a chat is displayed in its toolbar and in the chat list of the left panel.
+By default, it is the name of the file, without its extension.
+
+It can be changed using the _Rename the chat_ button in the chat toolbar. The new name is
+stored as a title in the chat file: **the file itself is not renamed**. Leaving the name
+empty removes the title, and the name of the file is used again.
+
+Hovering over the name shows the path of the file. To rename the file, use the file browser.
+
 ## Chat usage
 
 The chat UI is composed of a list of messages and an input to send new messages.
