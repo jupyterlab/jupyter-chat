@@ -738,10 +738,9 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
               preferredPath
             );
           } else {
-            targetDirectory = resolveChatDirectory(
-              filebrowser?.model.path,
-              preferredPath
-            );
+            targetDirectory =
+              filebrowser?.model.path ??
+              resolveChatDirectory(undefined, preferredPath);
           }
         }
 
