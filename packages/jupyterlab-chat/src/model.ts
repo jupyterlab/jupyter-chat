@@ -706,13 +706,7 @@ export class LabChatModel
               }
             }
 
-            const mentions: IUser[] = (mentionsIds ?? []).map(
-              user =>
-                this.sharedModel.getUser(user) || {
-                  username: this._trans.__('User undefined'),
-                  mention_name: this._trans.__('User-undefined')
-                }
-            );
+            const mentions = this._getMentionedUsers(mentionsIds ?? []);
 
             if (mentions?.length) {
               msg.mentions = mentions;
@@ -750,13 +744,7 @@ export class LabChatModel
               message.update({ attachments: undefined });
             }
           } else if (key === 'mentions') {
-            const mentions: IUser[] = (value as string[]).map(
-              user =>
-                this.sharedModel.getUser(user) || {
-                  username: this._trans.__('User undefined'),
-                  mention_name: this._trans.__('User-undefined')
-                }
-            );
+            const mentions = this._getMentionedUsers(value as string[]);
             if (mentions?.length) {
               message.update({ mentions });
             }
@@ -822,6 +810,25 @@ export class LabChatModel
       }
     }
   };
+
+  /**
+   * Get the mentioned users from their usernames.
+   *
+   * The users of the shared model may not have a `mention_name`, if they come from
+   * the server or from the chat file. It is computed here, because it is required to
+   * display the mentions.
+   */
+  private _getMentionedUsers(usernames: string[]): IUser[] {
+    return usernames.map(username => {
+      const user = this.sharedModel.getUser(username);
+      return user
+        ? new LabChatUser(user)
+        : {
+            username: this._trans.__('User undefined'),
+            mention_name: this._trans.__('User-undefined')
+          };
+    });
+  }
 
   toYMessage(msg: IMessageContent): IYmessage {
     const sender = msg.sender as IUser;
