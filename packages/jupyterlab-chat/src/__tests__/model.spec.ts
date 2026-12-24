@@ -3,9 +3,11 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
+import { ServerConnection } from '@jupyterlab/services';
 import { UUID } from '@lumino/coreutils';
 import { Signal } from '@lumino/signaling';
 
+import { LabChatModelFactory } from '../factory';
 import { LabChatModel } from '../model';
 import { IWidgetConfig } from '../token';
 import { YChat } from '../ychat';
@@ -565,6 +567,105 @@ describe('LabChatModel', () => {
       expect(JSON.parse(options.content).messages[0].body).toBe('hello');
       expect(webSocket).not.toHaveBeenCalled();
       Signal.clearData(serverless);
+    });
+  });
+
+  describe('transient chat', () => {
+    let webSocket: jest.SpyInstance;
+
+    beforeEach(() => {
+      webSocket = jest.spyOn(window, 'WebSocket');
+    });
+
+    afterEach(() => {
+      webSocket.mockRestore();
+    });
+
+    function makeTransient(contents: { get: jest.Mock; save: jest.Mock }) {
+      return new LabChatModel({
+        widgetConfig: makeWidgetConfig(),
+        user: TEST_USER,
+        sharedModel: YChat.create(),
+        // Must be ignored by a transient chat.
+        collaborative: true,
+        serverSettings: ServerConnection.makeSettings(),
+        documentManager: { services: { contents } } as any,
+        transient: true
+      });
+    }
+
+    it('should not be collaborative', () => {
+      const transient = makeTransient({ get: jest.fn(), save: jest.fn() });
+      expect(transient.transient).toBe(true);
+      expect(transient.collaborative).toBe(false);
+      transient.dispose();
+    });
+
+    it('should become ready without loading, saving or connecting', async () => {
+      const get = jest.fn();
+      const save = jest.fn();
+      const transient = makeTransient({ get, save });
+      transient.markDocumentSynced();
+
+      const id = await transient.ready;
+      expect(id).toBeTruthy();
+      expect(transient.id).toBe(id);
+
+      transient.sendMessage({ body: 'hello' });
+      // A change to save would synchronously set the model as dirty.
+      expect(transient.dirty).toBe(false);
+
+      expect(transient.messages).toHaveLength(1);
+      expect(transient.messages[0].body).toBe('hello');
+      expect(get).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(webSocket).not.toHaveBeenCalled();
+      transient.dispose();
+    });
+
+    it('should be named after its title, or have a default name', async () => {
+      const transient = makeTransient({ get: jest.fn(), save: jest.fn() });
+      transient.title = 'My discussion';
+      expect(transient.name).toBe('My discussion');
+
+      transient.markDocumentSynced();
+      await transient.ready;
+      expect(transient.path).toBe('');
+      expect(transient.name).toBe('My discussion');
+
+      transient.title = 'Renamed';
+      expect(transient.name).toBe('Renamed');
+
+      transient.title = '';
+      expect(transient.name).toBe('Transient chat');
+      transient.dispose();
+    });
+
+    it('should be decided for each model created by the factory', () => {
+      const factory = new LabChatModelFactory({
+        widgetConfig: makeWidgetConfig(),
+        user: TEST_USER,
+        collaborative: true
+      });
+      const transient = factory.createNew({ transient: true });
+      const regular = factory.createNew({});
+      expect(transient.transient).toBe(true);
+      expect(transient.collaborative).toBe(false);
+      expect(regular.transient).toBe(false);
+      expect(regular.collaborative).toBe(true);
+      transient.dispose();
+      regular.dispose();
+    });
+
+    it('should remove its last read entry from the local storage on dispose', async () => {
+      const transient = makeTransient({ get: jest.fn(), save: jest.fn() });
+      transient.markDocumentSynced();
+      const id = await transient.ready;
+      transient.lastRead = 1;
+      expect(localStorage.getItem(`@jupyter/chat:${id}`)).not.toBeNull();
+
+      transient.dispose();
+      expect(localStorage.getItem(`@jupyter/chat:${id}`)).toBeNull();
     });
   });
 });

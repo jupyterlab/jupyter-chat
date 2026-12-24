@@ -137,6 +137,14 @@ export namespace LabChatModel {
     languagePreference?: string;
     collaborative?: boolean;
     serverSettings?: ServerConnection.ISettings;
+    /**
+     * Whether the chat is transient: it lives only in this frontend, without
+     * any backend, and is never loaded from nor saved to a file. Its content is
+     * lost when the model is disposed.
+     *
+     * A transient chat ignores `collaborative` and `serverSettings`.
+     */
+    transient?: boolean;
   }
 }
 
@@ -197,7 +205,8 @@ export class LabChatModel
   constructor(options: LabChatModel.IOptions) {
     super(options);
 
-    this.collaborative = options.collaborative ?? true;
+    this.transient = options.transient ?? false;
+    this.collaborative = !this.transient && (options.collaborative ?? true);
 
     // initialize current user
     this._user = new LabChatUser(options.user);
@@ -221,7 +230,7 @@ export class LabChatModel
     this.input.valueChanged.connect((_, value) => this.onInputChanged(value));
     this.messageEditionAdded.connect(this.onMessageEditionAdded);
 
-    if (!this.collaborative && options.serverSettings) {
+    if (!this.collaborative && !this.transient && options.serverSettings) {
       this._wsHandler = new WebSocketHandler({
         serverSettings: options.serverSettings,
         model: this
@@ -230,6 +239,11 @@ export class LabChatModel
   }
 
   collaborative: boolean;
+
+  /**
+   * Whether the chat is transient (frontend only, never persisted).
+   */
+  readonly transient: boolean;
 
   get user(): IUser {
     return this._user;
@@ -294,7 +308,8 @@ export class LabChatModel
    * The title of the chat, stored in its metadata, or undefined if it has none.
    *
    * The chat name is its title if it has one. Setting an empty title removes it,
-   * the chat name being built from its path in that case.
+   * the chat name being built from its path in that case (or being a default name
+   * for a transient chat).
    */
   get title(): string | undefined {
     return validTitle(this._sharedModel.getMetadata(TITLE_METADATA_KEY));
@@ -314,11 +329,15 @@ export class LabChatModel
 
   /**
    * Update the name of the chat: its title if it has one, or a name built from
-   * its file name otherwise (without extension).
+   * its file name otherwise (without extension). A transient chat has no file, and
+   * uses a default name instead.
    */
   private _updateName(): void {
     this.name =
-      this.title ?? PathExt.basename(this._path, chatFileType.extensions[0]);
+      this.title ??
+      (this.transient
+        ? this._trans.__('Transient chat')
+        : PathExt.basename(this._path, chatFileType.extensions[0]));
   }
 
   // Declaring `set id` in this subclass shadows the base class's accessor
@@ -427,6 +446,11 @@ export class LabChatModel
     this._saveDebouncer.dispose();
     this._wsHandler?.dispose();
     this._wsHandler = null;
+    if (this.transient && this.id) {
+      // The last read message is kept in the local storage under the chat id. A
+      // transient chat will never be reopened, so do not leave it behind.
+      localStorage.removeItem(`@jupyter/chat:${this.id}`);
+    }
     super.dispose();
     this.sharedModel.awareness.off('change', this.onAwarenessChange);
     this.sharedModel.awareness.off('change', this._enforceAutosaveEnabled);
@@ -650,6 +674,14 @@ export class LabChatModel
    * Load and save the chat file from the frontend, when there is no backend.
    */
   private _startServerless(): void {
+    if (this.transient) {
+      // Nothing to load nor to save: the chat only lives in memory. Writing the
+      // id to the shared model sets `this.id` (through `_onchange`).
+      const id = UUID.uuid4();
+      this._sharedModel.id = id;
+      this.setReady(id);
+      return;
+    }
     // Restore content from disk before wiring the change handler, so the
     // initial population doesn't itself trigger a save. `ready` is
     // resolved only after the load completes (see #532).

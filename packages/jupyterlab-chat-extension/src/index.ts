@@ -33,6 +33,7 @@ import {
 } from '@jupyter/chat';
 import { ICollaborativeContentProvider } from '@jupyter/collaborative-drive';
 import {
+  ILabShell,
   ILayoutRestorer,
   JupyterFrontEnd,
   JupyterFrontEndPlugin
@@ -70,8 +71,10 @@ import {
   ISelectionWatcherToken,
   IWelcomeMessage,
   IWidgetConfig,
+  LabChatModel,
   LabChatModelFactory,
   LabChatPanel,
+  TransientChatPanel,
   WidgetConfig,
   YChat,
   CHAT_CONTENT_TYPE,
@@ -104,25 +107,84 @@ const pluginIds = {
 };
 
 /**
- * Create a chat model for a given file path.
+ * Whether a chat model is transient (frontend only, not backed by a file).
+ */
+function isTransientChat(model: IChatModel | undefined): boolean {
+  return model instanceof LabChatModel && model.transient;
+}
+
+/**
+ * The key identifying a transient chat in the side panel. It is prefixed to not be
+ * mistaken for a file path.
+ */
+function getTransientChatKey(model: IChatModel): string {
+  return `transient:${model.id}`;
+}
+
+/**
+ * The options of `createChatModel`.
+ */
+type CreateChatModelOptions =
+  | {
+      /**
+       * Create a chat backed by a file (the default).
+       */
+      transient?: false;
+      /**
+       * The path of the chat file. If not provided, a new file is created.
+       */
+      path?: string;
+    }
+  | {
+      /**
+       * Create a transient chat, living only in this frontend and never
+       * persisted.
+       */
+      transient: true;
+      /**
+       * The title of the chat. A default name is used if not provided.
+       */
+      title?: string;
+    };
+
+/**
+ * Create a chat model.
  *
- * Collaborative (RTC) mode is decided by the server and published via
- * PageConfig (see `getServerSessionRtcInfo`). When enabled, a collaborative
- * `LabChatModel` backed by a Yjs shared document (via the collaborative content
- * provider) is returned. Otherwise a `LabChatModel` backed by a plain WebSocket
- * is returned.
+ * For a chat backed by a file, collaborative (RTC) mode is decided by the server
+ * and published via PageConfig (see `getServerSessionRtcInfo`). When enabled, a
+ * collaborative `LabChatModel` backed by a Yjs shared document (via the
+ * collaborative content provider) is returned. Otherwise a `LabChatModel` backed
+ * by a plain WebSocket is returned.
+ *
+ * A transient chat has no backend at all, whatever the server mode.
  *
  * @param app - the frontend application.
  * @param collaborativeContentProvider - the collaborative content provider, or
- *   null. Only used when the server reports RTC enabled.
- * @param path - the path of the chat file (optional).
- *   If not provided, a new file will be created.
+ *   null. Only used for a file chat when the server reports RTC enabled.
+ * @param options - the options of the chat to create.
  */
 async function createChatModel(
   app: JupyterFrontEnd,
   collaborativeContentProvider: ICollaborativeContentProvider | null,
-  path?: string
+  options: CreateChatModelOptions = {}
 ): Promise<MultiChatPanel.IOpenChatArgs> {
+  const modelFactory = app.docRegistry.getModelFactory('Chat') as
+    | LabChatModelFactory
+    | undefined;
+  if (!modelFactory) {
+    console.error('The chat model factory is not available');
+    return {};
+  }
+
+  if (options.transient) {
+    const chatModel = modelFactory.createNew({ transient: true });
+    chatModel.title = options.title;
+    // There is nothing to load, the chat gets its ID synchronously.
+    chatModel.markDocumentSynced();
+    return { model: chatModel, key: getTransientChatKey(chatModel) };
+  }
+
+  let path = options.path;
   if (!path) {
     path = (await app.commands.execute(CommandIDs.createChat, {
       inSidePanel: true
@@ -133,9 +195,6 @@ async function createChatModel(
     }
   }
 
-  const modelFactory = app.docRegistry.getModelFactory(
-    'Chat'
-  ) as LabChatModelFactory;
   const fileModel = await app.serviceManager.contents.get(path);
 
   // The server's PageConfig decision is authoritative: only use the
@@ -173,6 +232,34 @@ async function createChatModel(
     model: chatModel,
     key: fileModel.path
   };
+}
+
+/**
+ * Show the chat side panel.
+ *
+ * In Notebook < 7.6, `activateById` collapses a side panel that is already
+ * opened (https://github.com/jupyter/notebook/issues/7534). This workaround can
+ * be dropped once Notebook >= 7.6 is required.
+ *
+ * @param app - the frontend application.
+ * @param chatPanel - the chat side panel.
+ */
+async function activateChatPanel(
+  app: JupyterFrontEnd,
+  chatPanel: MultiChatPanel
+): Promise<void> {
+  const { NotebookShell } = await import('@jupyter-notebook/application');
+  if (app.shell instanceof NotebookShell) {
+    const shell = app.shell;
+    if (
+      shell.leftHandler?.currentWidget?.id !== chatPanel.id ||
+      !shell.leftHandler.isVisible
+    ) {
+      shell.activateById(chatPanel.id);
+    }
+  } else {
+    app.shell.activateById(chatPanel.id);
+  }
 }
 
 /**
@@ -582,6 +669,15 @@ const chatTracker: JupyterFrontEndPlugin<IChatTracker> = {
       );
     });
 
+    // Add the transient chats opened in the main area. They have no document, so
+    // they are not saved for restoration.
+    factory.transientPanelCreated.connect((_, widget) => {
+      tracker.add(widget);
+      widget.model.unreadChanged.connect(() =>
+        app.commands.notifyCommandChanged(CommandIDs.markAsRead)
+      );
+    });
+
     // Add the new opened chat in the tracker.
     chatPanel?.chatOpened.connect((_, widget) => {
       tracker.add(widget);
@@ -652,7 +748,7 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
   id: pluginIds.chatCommands,
   description: 'The commands to create or open a chat.',
   autoStart: true,
-  requires: [IWidgetConfig, IChatTracker],
+  requires: [IWidgetConfig, IChatTracker, IChatFactory],
   optional: [
     ICollaborativeContentProvider,
     IMultiChatPanel,
@@ -660,23 +756,71 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
     IDefaultFileBrowser,
     ILauncher,
     IChatCommandRegistry,
-    ITranslator
+    ITranslator,
+    ILabShell
   ],
   activate: (
     app: JupyterFrontEnd,
     widgetConfig: IWidgetConfig,
     tracker: IChatTracker,
+    chatFactory: ChatWidgetFactory,
     drive: ICollaborativeContentProvider | null,
     chatPanel: MultiChatPanel | null,
     commandPalette: ICommandPalette | null,
     filebrowser: IDefaultFileBrowser | null,
     launcher: ILauncher | null,
     chatCommandRegistry: IChatCommandRegistry | null,
-    translator_: ITranslator | null
+    translator_: ITranslator | null,
+    labShell: ILabShell | null
   ) => {
     const { commands } = app;
     const translator = translator_ ?? nullTranslator;
     const trans = translator.load(TRANSLATION_DOMAIN);
+
+    /**
+     * Get the current widget if it is a chat in the main area, or null.
+     */
+    const getMainChat = (): LabChatPanel | TransientChatPanel | null => {
+      const widget = app.shell.currentWidget;
+      if (
+        widget &&
+        (widget instanceof LabChatPanel ||
+          widget instanceof TransientChatPanel) &&
+        Array.from(app.shell.widgets('main')).includes(widget)
+      ) {
+        return widget;
+      }
+      return null;
+    };
+
+    /**
+     * Open a transient chat in the main area.
+     *
+     * NOTES: Only available with the JupyterLab shell. The Notebook one displays a
+     * single widget in its main area, and ignores the other ones.
+     */
+    const openTransientInMainArea = (
+      shell: ILabShell,
+      model: LabChatModel
+    ): TransientChatPanel => {
+      const widget = chatFactory.createTransientPanel(model);
+      shell.add(widget, 'main');
+      shell.activateById(widget.id);
+      return widget;
+    };
+
+    /**
+     * Open a transient chat in the side panel.
+     */
+    const openTransientInSidePanel = async (
+      panel: MultiChatPanel,
+      model: IChatModel
+    ): Promise<Widget | null> => {
+      await activateChatPanel(app, panel);
+      const widget = panel.open({ model, key: getTransientChatKey(model) });
+      panel.updateChatList();
+      return widget ?? null;
+    };
 
     /**
      * Command to create a new chat.
@@ -842,6 +986,76 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
       }
     });
 
+    /**
+     * Command to create a transient chat, not backed by a file, and open it. Its
+     * content is lost when it is closed.
+     *
+     * It opens in the side panel by default. The main area is only available with the
+     * JupyterLab shell.
+     *
+     * Returns the chat widget, or null if the chat could not be created.
+     */
+    if (chatPanel || labShell) {
+      commands.addCommand(CommandIDs.createTransientChat, {
+        label: args =>
+          args.isPalette
+            ? trans.__('Create a new transient chat')
+            : trans.__('Transient chat'),
+        caption: trans.__(
+          'Create a chat that is not saved, and is lost when closed'
+        ),
+        icon: args => (args.isPalette ? undefined : chatIcon),
+        describedBy: {
+          args: {
+            type: 'object',
+            properties: {
+              name: {
+                type: 'string',
+                description:
+                  'The name of the chat. A default name is used if not provided.'
+              },
+              inSidePanel: {
+                type: 'boolean',
+                default: true,
+                description:
+                  'Whether to open the chat in the side panel or in the main area.'
+              },
+              isPalette: {
+                type: 'boolean',
+                default: false,
+                description:
+                  'Whether the command is invoked from the command palette.'
+              }
+            }
+          }
+        },
+        execute: async (args): Promise<Widget | null> => {
+          const inSidePanel: boolean = (args.inSidePanel as boolean) ?? true;
+          const { model } = await createChatModel(app, drive, {
+            transient: true,
+            title: args.name as string | undefined
+          });
+          if (!model) {
+            return null;
+          }
+
+          // Remove the chat from the side panel list once closed.
+          model.disposed.connect(() => chatPanel?.updateChatList());
+
+          if (labShell && (!inSidePanel || !chatPanel)) {
+            return openTransientInMainArea(labShell, model as LabChatModel);
+          }
+          return chatPanel ? openTransientInSidePanel(chatPanel, model) : null;
+        }
+      });
+
+      commandPalette?.addItem({
+        category: trans.__('Chat'),
+        command: CommandIDs.createTransientChat,
+        args: { isPalette: true }
+      });
+    }
+
     const createChatInFolder = 'jupyterlab-chat:create-in-folder';
     commands.addCommand(createChatInFolder, {
       label: trans.__('New Chat'),
@@ -885,14 +1099,14 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
       },
       isEnabled: args => {
         if ((args.area as string) === 'sidebar' && !!chatPanel) {
-          return chatPanel.current !== null;
+          const model = chatPanel.current?.model;
+          if (isTransientChat(model)) {
+            return !!labShell;
+          }
+          return !!model && !!getChatPath(model);
         }
-        return (
-          app.shell.currentWidget instanceof LabChatPanel &&
-          Array.from(app.shell.widgets('main')).includes(
-            app.shell.currentWidget
-          )
-        );
+        const widget = getMainChat();
+        return widget instanceof TransientChatPanel ? !!chatPanel : !!widget;
       },
       execute: async args => {
         if ((args.area as string) === 'sidebar' && !!chatPanel) {
@@ -901,7 +1115,17 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
           if (!current) {
             return;
           }
-          const path = getChatPath(current.model);
+          const { model, chatKey } = current;
+          if (isTransientChat(model)) {
+            // There is no file to open again, move the model itself.
+            if (labShell) {
+              chatPanel.unsetLoadedModel(chatKey, false);
+              openTransientInMainArea(labShell, model as LabChatModel);
+              chatPanel.updateChatList();
+            }
+            return;
+          }
+          const path = getChatPath(model);
           if (!path) {
             return;
           }
@@ -917,15 +1141,18 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
           }
         } else {
           // Move from main area to side panel.
-          const widget = app.shell.currentWidget;
-          if (
-            !widget ||
-            !(widget instanceof LabChatPanel) ||
-            !Array.from(app.shell.widgets('main')).includes(widget)
-          ) {
+          const widget = getMainChat();
+          if (!widget) {
             console.error(
               `The command '${CommandIDs.moveChat}' should be executed from the toolbar button only`
             );
+            return;
+          }
+          if (widget instanceof TransientChatPanel) {
+            // There is no file to open again, move the model itself.
+            if (chatPanel) {
+              await openTransientInSidePanel(chatPanel, widget.releaseModel());
+            }
             return;
           }
           // Remove potential drive prefix.
@@ -958,12 +1185,7 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
         if ((args.area as string) === 'sidebar') {
           return (chatPanel?.current?.model.unreadMessages.length ?? 0) > 0;
         }
-        const widget = app.shell.currentWidget;
-        return (
-          !!widget &&
-          widget instanceof LabChatPanel &&
-          widget.model.unreadMessages.length > 0
-        );
+        return (getMainChat()?.model.unreadMessages.length ?? 0) > 0;
       },
       execute: async args => {
         if ((args.area as string) === 'sidebar') {
@@ -972,13 +1194,8 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
           }
           return;
         }
-        const widget = app.shell.currentWidget;
-        // Ensure widget is a LabChatPanel and is in main area
-        if (
-          !widget ||
-          !(widget instanceof LabChatPanel) ||
-          !Array.from(app.shell.widgets('main')).includes(widget)
-        ) {
+        const widget = getMainChat();
+        if (!widget) {
           console.error(
             `The command '${CommandIDs.markAsRead}' should be executed from the toolbar button only`
           );
@@ -994,9 +1211,11 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
     });
 
     // Update the 'markAsRead' command status when a side panel chat is opened
-    // or its unread count changes.
+    // or its unread count changes, and the 'moveChat' one when a side panel
+    // chat is opened.
     chatPanel?.chatOpened.connect((_, panel) => {
       commands.notifyCommandChanged(CommandIDs.markAsRead);
+      commands.notifyCommandChanged(CommandIDs.moveChat);
       panel.model.unreadChanged?.connect(() => {
         commands.notifyCommandChanged(CommandIDs.markAsRead);
       });
@@ -1006,11 +1225,6 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
       .then(() => {
         /*
          * Command to open a chat.
-         *
-         * args:
-         *  filepath - the chat file to open.
-         *  startup - optional (default to false).
-         *            Whether the command is called during startup restoration.
          */
         commands.addCommand(CommandIDs.openChat, {
           label: trans.__('Open a chat'),
@@ -1076,33 +1290,16 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
             }
 
             if (inSidePanel && chatPanel) {
-              /**
-               * The chat is opened in the chat panel, ensure the chat panel is opened.
-               *
-               * NOTES: In Notebook application, the panel is collapsed when using the
-               * `activateById` when it is already opened.
-               * See https://github.com/jupyter/notebook/issues/7534
-               */
-              const { NotebookShell } = await import(
-                '@jupyter-notebook/application'
-              );
-              if (app.shell instanceof NotebookShell) {
-                const shell = app.shell;
-                if (
-                  shell.leftHandler?.currentWidget?.id !== chatPanel.id ||
-                  !shell.leftHandler.isVisible
-                ) {
-                  shell.activateById(chatPanel.id);
-                }
-              } else {
-                app.shell.activateById(chatPanel.id);
-              }
+              // The chat is opened in the chat panel, ensure the chat panel is opened.
+              await activateChatPanel(app, chatPanel);
 
               if (chatPanel.openIfLoaded(filepath)) {
                 return chatPanel.current ?? null;
               }
 
-              const openChatArgs = await createChatModel(app, drive, filepath);
+              const openChatArgs = await createChatModel(app, drive, {
+                path: filepath
+              });
 
               // Add a chat widget to the side panel.
               chatPanel.open(openChatArgs);
@@ -1140,13 +1337,7 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
       if (area === 'sidebar') {
         model = chatPanel?.current?.model;
       } else if (area === 'main') {
-        const widget = app.shell.currentWidget;
-        if (
-          widget instanceof LabChatPanel &&
-          Array.from(app.shell.widgets('main')).includes(widget)
-        ) {
-          model = widget.model;
-        }
+        model = getMainChat()?.model;
       } else {
         model = tracker.currentWidget?.model;
       }
@@ -1187,7 +1378,9 @@ const chatCommands: JupyterFrontEndPlugin<void> = {
           const result = await InputDialog.getText({
             title: trans.__('Rename Chat'),
             text: model.name,
-            placeholder: trans.__('Leave empty to use the file name')
+            placeholder: isTransientChat(model)
+              ? trans.__('Leave empty to use the default name')
+              : trans.__('Leave empty to use the file name')
           });
           if (!result.button.accept) {
             return;
@@ -1373,6 +1566,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
   ): MultiChatPanel => {
     const { serviceManager } = app;
     const translator = translator_ ?? nullTranslator;
+    const trans = translator.load(TRANSLATION_DOMAIN);
 
     const chatFileExtension = chatFileType.extensions[0];
 
@@ -1419,7 +1613,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
 
     // Get the chats in default directory, mapping their paths to their names
     // (their title if they have one, or their file name otherwise) and their
-    // paths as tooltip.
+    // paths as tooltip. The transient chats loaded in the panel are also listed.
     const getChatNames = async () => {
       const dirContents = await serviceManager.contents.get(
         widgetConfig.config.defaultDirectory ?? '',
@@ -1450,6 +1644,17 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
           };
         })
       );
+
+      // Transient chats exist only while they are loaded in the panel.
+      for (const key of chatPanel.getLoadedModelKeys()) {
+        const model = chatPanel.getLoadedModel(key);
+        if (model && isTransientChat(model)) {
+          names[key] = {
+            name: model.name,
+            tooltip: trans.__('Transient chat, not saved')
+          };
+        }
+      }
       return names;
     };
 
@@ -1459,7 +1664,7 @@ const chatPanel: JupyterFrontEndPlugin<MultiChatPanel> = {
       translator,
       getChatNames,
       createModel: async (path?: string) => {
-        return createChatModel(app, drive, path);
+        return createChatModel(app, drive, { path });
       },
       chatCommandRegistry: chatCommandRegistry ?? undefined,
       attachmentOpenerRegistry: attachmentOpenerRegistry ?? undefined,

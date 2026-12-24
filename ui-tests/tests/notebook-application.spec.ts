@@ -48,6 +48,24 @@ test.describe('#NotebookApp', () => {
     await expect(chatList.locator('li').last()).toHaveText(NAME);
   });
 
+  test('Should keep a transient chat in the side panel', async ({ page }) => {
+    await page.goto('tree');
+    // The main area of Notebook displays a single widget, the option is ignored.
+    await page.evaluate(async () => {
+      await window.jupyterapp.commands.execute(
+        'jupyterlab-chat:createTransientChat',
+        { inSidePanel: false }
+      );
+    });
+    const panel = page.locator('#jp-left-stack .jp-chat-sidepanel');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.jp-chat-name')).toHaveText('Transient chat');
+    // toBeDisabled() does not work with a jp-button.
+    await expect(
+      panel.locator('[data-command="jupyterlab-chat:moveChat"]')
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
   test('Should open main panel in a separate tab', async ({
     page,
     context

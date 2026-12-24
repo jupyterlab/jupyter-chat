@@ -147,6 +147,10 @@ export const CommandIDs = {
    */
   createAndOpen: 'jupyterlab-chat:createAndOpen',
   /**
+   * Create a transient chat (not backed by a file) and open it.
+   */
+  createTransientChat: 'jupyterlab-chat:createTransientChat',
+  /**
    * Move a chat between main area and side panel.
    */
   moveChat: 'jupyterlab-chat:moveChat',
