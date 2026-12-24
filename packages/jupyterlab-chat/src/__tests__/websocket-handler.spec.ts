@@ -185,6 +185,42 @@ describe('WebSocketHandler._handleMessage', () => {
     });
   });
 
+  describe('mentions', () => {
+    // The server does not send the mention name, which is computed.
+    const MENTION_MESSAGE = {
+      id: 'msg-1',
+      body: 'hello @Jane-Doe',
+      time: 1000,
+      sender: TEST_USER.username,
+      mentions: ['jane']
+    };
+    const MENTIONED_USER = {
+      username: 'jane',
+      name: 'Jane Doe',
+      display_name: 'Jane Doe'
+    };
+
+    it('resolves the mention name of the users of the connection frame', async () => {
+      dispatch(handler, {
+        action: 'connection',
+        id: 'chat-id',
+        users: { jane: MENTIONED_USER },
+        messages: [MENTION_MESSAGE]
+      });
+      await flushPromises();
+
+      expect(model.messages[0].mentions?.[0].mention_name).toBe('Jane-Doe');
+    });
+
+    it('resolves the mention name of the users of a users frame', async () => {
+      dispatch(handler, { action: 'users', users: { jane: MENTIONED_USER } });
+      dispatch(handler, { action: 'message', message: MENTION_MESSAGE });
+      await flushPromises();
+
+      expect(model.messages[0].mentions?.[0].mention_name).toBe('Jane-Doe');
+    });
+  });
+
   describe('metadata frame', () => {
     it('applies the metadata key to the shared model', () => {
       dispatch(handler, {
