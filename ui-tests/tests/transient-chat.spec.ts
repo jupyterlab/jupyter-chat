@@ -6,9 +6,6 @@
 import { expect, IJupyterLabPageFixture, test } from '@jupyterlab/galata';
 import { Locator } from '@playwright/test';
 
-import { openChatToSide } from './test-utils';
-
-const FILENAME = 'regular.chat';
 const DEFAULT_NAME = 'Transient chat';
 
 /**
@@ -40,12 +37,6 @@ const sendMessage = async (panel: Locator, body: string): Promise<void> => {
 };
 
 test.describe('#transientChat', () => {
-  test.afterEach(async ({ page }) => {
-    if (await page.filebrowser.contents.fileExists(FILENAME)) {
-      await page.filebrowser.contents.deleteFile(FILENAME);
-    }
-  });
-
   test('should send a message without file nor websocket', async ({ page }) => {
     const sockets: string[] = [];
     const writes: string[] = [];
@@ -75,19 +66,61 @@ test.describe('#transientChat', () => {
     expect(sockets.filter(url => url.includes('chat'))).toEqual([]);
   });
 
-  test('should not be movable to the main area', async ({ page }) => {
-    const button = page
-      .locator('.jp-chat-sidepanel')
-      .locator('[data-command="jupyterlab-chat:moveChat"]');
+  test('should be moved to the main area and back', async ({ page }) => {
+    const sidePanel = await createTransientChat(page, 'My discussion');
+    await sendMessage(sidePanel, 'Hello');
 
-    await createTransientChat(page);
-    // toBeDisabled() does not work with a jp-button.
-    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await sidePanel.getByTitle('Move the chat to the main area').click();
+    const mainPanel = page.locator('.jp-lab-chat-main-panel');
+    await expect(page.activity.getTabLocator('My discussion')).toBeVisible();
+    await expect(chatName(sidePanel)).toHaveCount(0);
+    await expect(mainPanel.locator('.jp-chat-rendered-message')).toHaveText([
+      'Hello'
+    ]);
 
-    // The command is still enabled for a chat backed by a file.
-    await page.filebrowser.contents.uploadContent('{}', 'text', FILENAME);
-    await openChatToSide(page, FILENAME);
-    await expect(button).toHaveAttribute('aria-disabled', 'false');
+    // The moved chat is still usable.
+    await mainPanel.getByRole('combobox').pressSequentially('World');
+    await mainPanel.locator('.jp-chat-send-button').click();
+    await expect(mainPanel.locator('.jp-chat-rendered-message')).toHaveText([
+      'Hello',
+      'World'
+    ]);
+
+    await mainPanel.getByTitle('Move the chat to the side panel').click();
+    await expect(mainPanel).toHaveCount(0);
+    await expect(chatName(sidePanel)).toHaveText('My discussion');
+    await expect(sidePanel.locator('.jp-chat-rendered-message')).toHaveText([
+      'Hello',
+      'World'
+    ]);
+  });
+
+  test('should be created and renamed in the main area', async ({ page }) => {
+    await page.evaluate(async () => {
+      await window.jupyterapp.commands.execute(
+        'jupyterlab-chat:createTransientChat',
+        { inSidePanel: false }
+      );
+    });
+    const mainPanel = page.locator('.jp-lab-chat-main-panel');
+    await expect(page.activity.getTabLocator(DEFAULT_NAME)).toBeVisible();
+
+    await mainPanel.getByTitle('Rename the chat').click();
+    await page.locator('.jp-Dialog input').fill('Renamed');
+    await page.locator('.jp-Dialog button.jp-mod-accept').click();
+    await expect(page.activity.getTabLocator('Renamed')).toBeVisible();
+    await expect(mainPanel.locator('.jp-chat-name')).toHaveText('Renamed');
+
+    // It is not restored on reload.
+    await page.reload({ waitForIsReady: false });
+    await page.waitForCondition(() =>
+      page.evaluate(async () => {
+        await window.jupyterapp?.restored;
+        return !!window.jupyterapp;
+      })
+    );
+    await expect(mainPanel).toHaveCount(0);
+    await expect(page.locator('.jp-Dialog')).toHaveCount(0);
   });
 
   test('should be renamed', async ({ page }) => {

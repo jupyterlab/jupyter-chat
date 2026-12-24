@@ -4,14 +4,20 @@
  */
 
 import { Chat, ChatWidget, IInputToolbarRegistryFactory } from '@jupyter/chat';
+import { setToolbar } from '@jupyterlab/apputils';
 import { ABCWidgetFactory, DocumentRegistry } from '@jupyterlab/docregistry';
 import { Contents } from '@jupyterlab/services';
 import { ISignal, Signal } from '@lumino/signaling';
 
 import { LabChatModel } from './model';
-import { LabChatPanel } from './widget';
+import { LabChatPanel, TransientChatPanel } from './widget';
 import { YChat } from './ychat';
-import { CHAT_CONTENT_TYPE, ILabChatConfig, IWidgetConfig } from './token';
+import {
+  CHAT_CONTENT_TYPE,
+  ChatToolbarFactory,
+  ILabChatConfig,
+  IWidgetConfig
+} from './token';
 
 /**
  * The object provided by the chatDocument extension.
@@ -67,6 +73,45 @@ export class ChatWidgetFactory extends ABCWidgetFactory<
     this._chatOptions = options;
     this._inputToolbarFactory = options.inputToolbarFactory;
     this._collaborative = options.collaborative ?? true;
+    // The toolbar items only rely on the chat panel interface.
+    this._panelToolbarFactory = options.toolbarFactory as
+      | ChatToolbarFactory
+      | undefined;
+  }
+
+  /**
+   * A signal emitting when a transient chat panel is created.
+   *
+   * `widgetCreated` is only emitted for the chats backed by a document.
+   */
+  get transientPanelCreated(): ISignal<this, TransientChatPanel> {
+    return this._transientPanelCreated;
+  }
+
+  /**
+   * Create the main area widget of a transient chat, which has no document
+   * context. The widget must be added to the shell by the caller.
+   *
+   * @param model The model of the transient chat, owned by the created widget
+   * @returns The widget
+   */
+  createTransientPanel(model: LabChatModel): TransientChatPanel {
+    const panel = new TransientChatPanel({
+      model,
+      translator: this._chatOptions.translator,
+      content: new ChatWidget({
+        ...this._chatOptions,
+        model,
+        area: 'main',
+        inputToolbarRegistry: this._inputToolbarFactory?.create()
+      })
+    });
+    const toolbarFactory = this._panelToolbarFactory;
+    if (toolbarFactory) {
+      setToolbar(panel, () => toolbarFactory(panel));
+    }
+    this._transientPanelCreated.emit(panel);
+    return panel;
   }
 
   /**
@@ -103,6 +148,8 @@ export class ChatWidgetFactory extends ABCWidgetFactory<
   private _chatOptions: Omit<Chat.IOptions, 'model'>;
   private _inputToolbarFactory?: IInputToolbarRegistryFactory;
   private _collaborative: boolean;
+  private _panelToolbarFactory?: ChatToolbarFactory;
+  private _transientPanelCreated = new Signal<this, TransientChatPanel>(this);
 }
 
 export namespace ChatWidgetFactory {
