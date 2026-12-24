@@ -24,6 +24,7 @@ import { ISignal, Signal } from '@lumino/signaling';
 
 import { enforceAutosaveEnabled } from './autosave';
 import { chatFileType, ILabChatModel, IWidgetConfig } from './token';
+import { LabChatUser } from './user';
 import { validTitle, TITLE_METADATA_KEY } from './utils';
 import { WebSocketHandler } from './websocket-handler';
 import { IChatChanges, IYmessage, YChat } from './ychat';
@@ -138,53 +139,6 @@ export namespace LabChatModel {
     collaborative?: boolean;
     serverSettings?: ServerConnection.ISettings;
   }
-}
-
-/**
- * A data model class that represents a user and implements the `IUser` interface.
- * Currently, this just just ensures that `user.mention_name` is always
- * accessible by defining it as a getter property.
- *
- * The constructor accepts an `identity: User.IIdentity | IUser | null` object.
- * If `identity == null`, this class provides default values for each required
- * field.
- *
- * TODO: should `identity` (from `LabChatModel.IOptions.user`) ever be `null`?
- *
- * TODO: should this be lifted up into `packages/jupyter-chat`?
- */
-class LabChatUser implements IUser {
-  constructor(identity: User.IIdentity | IUser | null) {
-    this.username = identity?.username ?? 'user undefined';
-    this.name = identity?.name;
-    this.display_name = identity?.display_name;
-    this.color = identity?.color;
-    this.avatar_url = identity?.avatar_url;
-    this.initials = identity?.initials;
-    this.bot = !!identity?.bot || false;
-  }
-
-  get mention_name(): string {
-    let mention_name = this.display_name || this.name || this.username;
-    mention_name = mention_name.replace(/ /g, '-');
-    return mention_name;
-  }
-
-  toJSON() {
-    const simpleObject = {
-      ...this,
-      mention_name: this.mention_name
-    };
-    return simpleObject;
-  }
-
-  username: string;
-  name?: string;
-  display_name?: string;
-  initials?: string;
-  color?: string;
-  avatar_url?: string;
-  bot?: boolean;
 }
 
 /**
@@ -732,10 +686,7 @@ export class LabChatModel
             // Build the base message with sender.
             const msg: IMessageContent = {
               ...baseMessage,
-              sender: this.sharedModel.getUser(sender) || {
-                username: this._trans.__('User undefined'),
-                mention_name: this._trans.__('User-undefined')
-              }
+              sender: this._getUser(sender)
             };
 
             // Add attachments.
@@ -752,13 +703,7 @@ export class LabChatModel
               }
             }
 
-            const mentions: IUser[] = (mentionsIds ?? []).map(
-              user =>
-                this.sharedModel.getUser(user) || {
-                  username: this._trans.__('User undefined'),
-                  mention_name: this._trans.__('User-undefined')
-                }
-            );
+            const mentions = (mentionsIds ?? []).map(this._getUser);
 
             if (mentions?.length) {
               msg.mentions = mentions;
@@ -796,13 +741,7 @@ export class LabChatModel
               message.update({ attachments: undefined });
             }
           } else if (key === 'mentions') {
-            const mentions: IUser[] = (value as string[]).map(
-              user =>
-                this.sharedModel.getUser(user) || {
-                  username: this._trans.__('User undefined'),
-                  mention_name: this._trans.__('User-undefined')
-                }
-            );
+            const mentions = (value as string[]).map(this._getUser);
             if (mentions?.length) {
               message.update({ mentions });
             }
@@ -845,7 +784,7 @@ export class LabChatModel
       // Update the current user if it changes (if it has been mentioned for example).
       changes.userChanges.forEach(change => {
         if (change.key === this._user.username && change.newValue) {
-          this._user = change.newValue;
+          this._user = new LabChatUser(change.newValue);
         }
       });
     }
@@ -867,6 +806,21 @@ export class LabChatModel
         this.setReady(id);
       }
     }
+  };
+
+  /**
+   * Get a user of the shared model from its username.
+   *
+   * The `mention_name` is not stored in the shared model, `LabChatUser` computes it.
+   */
+  private _getUser = (username: string): IUser => {
+    const user = this.sharedModel.getUser(username);
+    return user
+      ? new LabChatUser(user)
+      : {
+          username: this._trans.__('User undefined'),
+          mention_name: this._trans.__('User-undefined')
+        };
   };
 
   toYMessage(msg: IMessageContent): IYmessage {

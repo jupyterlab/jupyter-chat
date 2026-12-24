@@ -75,12 +75,51 @@ test.describe('#user-mention', collaborativeOnly, () => {
     await expect(chatCommandName).toHaveCount(1);
     expect(await chatCommandName.nth(0).textContent()).toBe('@jovyan_2');
   });
+});
+
+test.describe('#user-mention-known-user', () => {
+  const KNOWN_USER_FILENAME = 'known-user-mention.chat';
+  const CONTENT = JSON.stringify({
+    messages: [
+      {
+        id: 'c1f7a1de-52a4-4d0c-8a37-0f6f5b1f7c11',
+        type: 'msg',
+        body: 'test',
+        sender: 'jovyan_2',
+        time: 1700000000,
+        raw_time: false
+      }
+    ],
+    users: {
+      jovyan_2: {
+        username: 'jovyan_2',
+        name: 'jovyan_2',
+        display_name: 'jovyan_2'
+      }
+    },
+    attachments: {},
+    metadata: {}
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.filebrowser.contents.uploadContent(
+      CONTENT,
+      'text',
+      KNOWN_USER_FILENAME
+    );
+  });
+
+  test.afterEach(async ({ page }) => {
+    if (await page.filebrowser.contents.fileExists(KNOWN_USER_FILENAME)) {
+      await page.filebrowser.contents.deleteFile(KNOWN_USER_FILENAME);
+    }
+  });
 
   test('should format mention in message', async ({ page }) => {
-    const chatPanel = await openChat(page, FILENAME);
+    const chatPanel = await openChat(page, KNOWN_USER_FILENAME);
 
-    // Send a message from guest.
-    await sendMessage(guestPage, FILENAME, 'test');
+    // Wait for the seeded message to render, so the user list is loaded.
+    await expect(chatPanel.locator('.jp-chat-message')).toHaveCount(1);
 
     const input = chatPanel
       .locator('.jp-chat-input-container')
@@ -96,17 +135,20 @@ test.describe('#user-mention', collaborativeOnly, () => {
     await expect(input).toContainText('@jovyan_2');
     await sendButton.click();
 
-    const message = chatPanel.locator('.jp-chat-messages-container').nth(0);
-    await expect(message).toBeAttached();
-    expect(message.locator('.jupyter-chat-mention')).toBeAttached();
-    expect(message.locator('.jupyter-chat-mention')).toContainText('@jovyan_2');
+    await expect(chatPanel.locator('.jp-chat-message')).toHaveCount(2);
+    const mention = chatPanel
+      .locator('.jp-chat-message')
+      .last()
+      .locator('.jupyter-chat-mention');
+    await expect(mention).toHaveCount(1);
+    await expect(mention).toContainText('@jovyan_2');
   });
 
   test('should not be case sensitive', async ({ page }) => {
-    const chatPanel = await openChat(page, FILENAME);
+    const chatPanel = await openChat(page, KNOWN_USER_FILENAME);
 
-    // Send a message from guest.
-    await sendMessage(guestPage, FILENAME, 'test');
+    // Wait for the seeded message to render, so the user list is loaded.
+    await expect(chatPanel.locator('.jp-chat-message')).toHaveCount(1);
 
     const input = chatPanel
       .locator('.jp-chat-input-container')
@@ -115,7 +157,7 @@ test.describe('#user-mention', collaborativeOnly, () => {
 
     await input.pressSequentially('@JO');
     await expect(chatCommandName).toHaveCount(1);
-    expect(await chatCommandName.nth(0).textContent()).toBe('@jovyan_2');
+    await expect(chatCommandName).toHaveText('@jovyan_2');
   });
 });
 

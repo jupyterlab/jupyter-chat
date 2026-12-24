@@ -344,6 +344,67 @@ describe('LabChatModel', () => {
     });
   });
 
+  describe('mention name', () => {
+    it('should be computed for the sender of a message', async () => {
+      sharedModel.setUser(TEST_USER);
+      sharedModel.addMessage({
+        type: 'msg',
+        id: 'msg-1',
+        body: 'hello',
+        time: 1000,
+        sender: TEST_USER.username
+      });
+      await flushPromises();
+
+      expect(model.messages[0].sender.mention_name).toBe('Test');
+    });
+
+    it('should be computed when the current user changes', () => {
+      sharedModel.setUser({ ...TEST_USER, display_name: 'New Name' });
+
+      expect(model.user.mention_name).toBe('New-Name');
+    });
+  });
+
+  describe('mentions from shared model', () => {
+    // A user written by the server or read from the file has no mention name.
+    const MENTIONED_USER = {
+      username: 'jane',
+      name: 'Jane Doe',
+      display_name: 'Jane Doe'
+    };
+    const MESSAGE = {
+      type: 'msg' as const,
+      id: 'msg-1',
+      body: 'hello @Jane-Doe',
+      time: 1000,
+      sender: TEST_USER.username
+    };
+
+    beforeEach(() => {
+      sharedModel.setUser(TEST_USER);
+      sharedModel.setUser(MENTIONED_USER);
+    });
+
+    it('should compute the mention name in an inserted message', async () => {
+      sharedModel.addMessage({ ...MESSAGE, mentions: ['jane'] });
+      await flushPromises();
+
+      expect(model.messages[0].mentions?.[0].mention_name).toBe('Jane-Doe');
+    });
+
+    it('should compute the mention name in an updated message', async () => {
+      sharedModel.addMessage(MESSAGE);
+      await flushPromises();
+      expect(model.messages[0].mentions).toBeUndefined();
+
+      sharedModel.updateMessage(0, { ...MESSAGE, mentions: ['jane'] });
+      await flushPromises();
+
+      expect(model.messages[0].mentions?.[0].mention_name).toBe('Jane-Doe');
+    });
+  });
+
   describe('ready resolves after messages are loaded', () => {
     it('messages present in sharedModel before sync are buffered, not yet in model', () => {
       const sm = YChat.create();
