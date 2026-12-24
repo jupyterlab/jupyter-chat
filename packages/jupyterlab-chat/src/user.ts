@@ -34,12 +34,12 @@ export class LabChatUser implements IUser {
     return mention_name;
   }
 
-  toJSON() {
-    const simpleObject = {
-      ...this,
-      mention_name: this.mention_name
-    };
-    return simpleObject;
+  /**
+   * The user as a simple object, to be stored in the shared model.
+   * It does not include `mention_name`, which is always computed when reading.
+   */
+  toJSON(): IUser {
+    return { ...this };
   }
 
   username: string;

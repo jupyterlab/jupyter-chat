@@ -9,7 +9,6 @@ import { ServerConnection } from '@jupyterlab/services';
 import { PromiseDelegate, UUID } from '@lumino/coreutils';
 
 import { ILabChatModel } from './token';
-import { LabChatUser } from './user';
 import {
   CLIENT,
   IClientChatWsMessage,
@@ -173,7 +172,7 @@ export class WebSocketHandler {
         this._usersMap = data.users ?? {};
         for (const user of Object.values(this._usersMap)) {
           if (!this._model.sharedModel.getUser(user.username)) {
-            this._model.sharedModel.setUser(new LabChatUser(user));
+            this._model.sharedModel.setUser(user);
           }
         }
         for (const msg of data.messages ?? []) {
@@ -192,7 +191,7 @@ export class WebSocketHandler {
         this._usersMap = { ...this._usersMap, ...incoming };
         for (const user of Object.values(incoming)) {
           if (!this._model.sharedModel.getUser(user.username)) {
-            this._model.sharedModel.setUser(new LabChatUser(user));
+            this._model.sharedModel.setUser(user);
           }
         }
         break;

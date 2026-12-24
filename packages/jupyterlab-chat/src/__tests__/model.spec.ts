@@ -344,6 +344,28 @@ describe('LabChatModel', () => {
     });
   });
 
+  describe('mention name', () => {
+    it('should be computed for the sender of a message', async () => {
+      sharedModel.setUser(TEST_USER);
+      sharedModel.addMessage({
+        type: 'msg',
+        id: 'msg-1',
+        body: 'hello',
+        time: 1000,
+        sender: TEST_USER.username
+      });
+      await flushPromises();
+
+      expect(model.messages[0].sender.mention_name).toBe('Test');
+    });
+
+    it('should be computed when the current user changes', () => {
+      sharedModel.setUser({ ...TEST_USER, display_name: 'New Name' });
+
+      expect(model.user.mention_name).toBe('New-Name');
+    });
+  });
+
   describe('mentions from shared model', () => {
     // A user written by the server or read from the file has no mention name.
     const MENTIONED_USER = {

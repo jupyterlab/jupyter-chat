@@ -686,10 +686,7 @@ export class LabChatModel
             // Build the base message with sender.
             const msg: IMessageContent = {
               ...baseMessage,
-              sender: this.sharedModel.getUser(sender) || {
-                username: this._trans.__('User undefined'),
-                mention_name: this._trans.__('User-undefined')
-              }
+              sender: this._getUser(sender)
             };
 
             // Add attachments.
@@ -706,7 +703,7 @@ export class LabChatModel
               }
             }
 
-            const mentions = this._getMentionedUsers(mentionsIds ?? []);
+            const mentions = (mentionsIds ?? []).map(this._getUser);
 
             if (mentions?.length) {
               msg.mentions = mentions;
@@ -744,7 +741,7 @@ export class LabChatModel
               message.update({ attachments: undefined });
             }
           } else if (key === 'mentions') {
-            const mentions = this._getMentionedUsers(value as string[]);
+            const mentions = (value as string[]).map(this._getUser);
             if (mentions?.length) {
               message.update({ mentions });
             }
@@ -787,7 +784,7 @@ export class LabChatModel
       // Update the current user if it changes (if it has been mentioned for example).
       changes.userChanges.forEach(change => {
         if (change.key === this._user.username && change.newValue) {
-          this._user = change.newValue;
+          this._user = new LabChatUser(change.newValue);
         }
       });
     }
@@ -812,23 +809,19 @@ export class LabChatModel
   };
 
   /**
-   * Get the mentioned users from their usernames.
+   * Get a user of the shared model from its username.
    *
-   * The users of the shared model may not have a `mention_name`, if they come from
-   * the server or from the chat file. It is computed here, because it is required to
-   * display the mentions.
+   * The `mention_name` is not stored in the shared model, `LabChatUser` computes it.
    */
-  private _getMentionedUsers(usernames: string[]): IUser[] {
-    return usernames.map(username => {
-      const user = this.sharedModel.getUser(username);
-      return user
-        ? new LabChatUser(user)
-        : {
-            username: this._trans.__('User undefined'),
-            mention_name: this._trans.__('User-undefined')
-          };
-    });
-  }
+  private _getUser = (username: string): IUser => {
+    const user = this.sharedModel.getUser(username);
+    return user
+      ? new LabChatUser(user)
+      : {
+          username: this._trans.__('User undefined'),
+          mention_name: this._trans.__('User-undefined')
+        };
+  };
 
   toYMessage(msg: IMessageContent): IYmessage {
     const sender = msg.sender as IUser;
