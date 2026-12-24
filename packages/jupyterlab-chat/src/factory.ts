@@ -121,7 +121,9 @@ export namespace ChatWidgetFactory {
 export class LabChatModelFactory
   implements DocumentRegistry.IModelFactory<LabChatModel>
 {
-  constructor(options: LabChatModel.IOptions) {
+  constructor(
+    options: Omit<LabChatModel.IOptions, 'sharedModel' | 'transient'>
+  ) {
     this._modelOptions = options;
     this.collaborative = options.collaborative ?? true;
   }
@@ -184,16 +186,24 @@ export class LabChatModelFactory
   /**
    * Create a new instance of LabChatModel.
    *
+   * @param options - the model options. Pass `transient: true` to create a chat
+   *   that lives only in this frontend and is never persisted; such a model
+   *   still needs `markDocumentSynced()` to be called to become ready.
    * @returns The model
    */
-
-  createNew(options: DocumentRegistry.IModelOptions<YChat>): LabChatModel {
+  createNew(
+    options: DocumentRegistry.IModelOptions<YChat> & { transient?: boolean }
+  ): LabChatModel {
     return new LabChatModel({
       ...options,
-      ...this._modelOptions
+      ...this._modelOptions,
+      transient: options.transient ?? false
     });
   }
 
   private _disposed = false;
-  private _modelOptions: Omit<LabChatModel.IOptions, 'sharedModel'>;
+  private _modelOptions: Omit<
+    LabChatModel.IOptions,
+    'sharedModel' | 'transient'
+  >;
 }
