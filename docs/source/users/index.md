@@ -114,6 +114,45 @@ It opens a Dialog allowing to select and atach files.
 
 Attachments can then be opened by clicking on the preview icon.
 
+### Add a selection to the chat
+
+When the `showSelectionPopup` [setting](#chat-settings) is enabled, selecting text in a
+notebook cell or in a file editor displays a small popup next to the end of the
+selection, or next to its start if the end is out of view. If both are out of view, scroll
+to one of them to display the popup.
+
+Its _Add to chat_ button writes the selection into the input of the current chat: a line
+with the path of the file, the id of the cell and the lines, then the selected text in a
+code block. If the current chat is hidden, the first visible chat is used. If no chat is
+visible, the current one is brought to the front. The selection is added after the text
+already typed, and the cursor is left below it, ready for a question. The text can be edited
+before it is sent.
+
+The popup is dismissed by clicking one of its buttons, with <kbd>Escape</kbd> or by clicking
+elsewhere.
+
+The popup is a toolbar, which can be customized in _Settings > Settings Editor > Selection
+popup_ like the
+[other toolbars of JupyterLab](https://jupyterlab.readthedocs.io/en/stable/user/interface_customization.html#toolbars):
+a button runs any command, for example `notebook:run-in-console` to run the selection in a
+console. Give it a `label`: a command with an icon shows only the icon without one.
+
+The inserted text is sent like typed text, so chat commands act on it as on a paste: for
+example an `@name` in the selected code mentions that user.
+
+A selection longer than 20,000 characters is not written into the input: the notebook cell
+or the file is attached to the message instead (up to 1,000,000 characters; longer
+selections are not added). What an assistant reads from an attachment depends on the
+assistant: some read the whole saved file.
+
+If no chat is open, the button creates a new chat (an `untitled.chat` file in the
+default directory, like the _Create a new chat_ button of the chat panel) and opens it in the chat
+panel, with the selection in its input. The chat is not removed afterwards.
+
+The same action is available from the command palette (_Add selection to chat_) as long as
+the text is selected, also when the popup is dismissed. It does not require the setting, and
+also creates a chat if none is open.
+
 ### Chat commands
 
 The chat input includes a command and autocompletion framework triggered by special prefix characters:
@@ -170,4 +209,10 @@ These settings includes:
 - **sendWithSelection**
 
   Whether to display the button for adding selected text when sending a message.\
+  Default: false
+
+- **showSelectionPopup**
+
+  Whether to display a popup with buttons, such as _Add to chat_, over the text selected
+  in an editor.\
   Default: false

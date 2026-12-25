@@ -394,6 +394,75 @@ const myChatExtension: JupyterFrontEndPlugin<void> = {
 };
 ```
 
+## Add the text selected in an editor to the chat
+
+`SelectionPopupController` displays a popup over the text selected in a notebook cell or in
+a file editor. The buttons of the popup are commands, which read the selection from the
+controller:
+
+```typescript
+import {
+  addSelectionToInput,
+  SelectionPopupController,
+  SelectionWatcher
+} from '@jupyter/chat';
+import { CommandToolbarButton } from '@jupyterlab/ui-components';
+
+...
+
+const { commands, shell } = app;
+const command = 'myExtension:add-selection';
+
+const controller = new SelectionPopupController({
+  shell,
+  watcher: new SelectionWatcher({ shell }),
+  toolbarFactory: () => [
+    {
+      name: 'add-selection',
+      widget: new CommandToolbarButton({
+        commands,
+        id: command,
+        noFocusOnClick: true
+      })
+    }
+  ]
+});
+
+commands.addCommand(command, {
+  label: 'Add to my chat',
+  describedBy: { args: { type: 'object', properties: {} } },
+  isEnabled: () => !!controller.context,
+  execute: async () => {
+    const context = controller.context;
+    if (context) {
+      controller.dismiss();
+      await addSelectionToInput({
+        context,
+        getInput: () => model.input
+      });
+    }
+  }
+});
+controller.contextChanged.connect(() => commands.notifyCommandChanged(command));
+controller.enabled = true;
+```
+
+- The popup needs the style of the package: add
+  `@import url('~@jupyter/chat/style/index.css');` to the style of the extension.
+- `getInput` can also reveal the chat, which can be hidden, for example with
+  `shell.activateById()`.
+- Create the watcher when the extension starts: it follows the documents that become current
+  after its creation.
+- `noFocusOnClick` is required: the button has to run its command on the press, because the
+  popup is hidden before the click.
+- The popup is displayed only while `enabled` is `true`.
+- To let the users customize the toolbar, pass the factory that `createToolbarFactory` from
+  `@jupyterlab/apputils` returns as the `toolbarFactory`.
+
+If the `jupyterlab-chat` extension is installed too, and its popup enabled, one popup covers
+the other. An extension that depends on it should [add a button](#selection-popup-controller)
+to its popup instead.
+
 ## Make the chats discoverable for third party extensions
 
 The `jupyter/chat` package provides an `IChatTracker` token. This token is a generic

@@ -1,0 +1,43 @@
+/*
+ * Copyright (c) Jupyter Development Team.
+ * Distributed under the terms of the Modified BSD License.
+ */
+
+/* Selection popup */
+.jp-chat-selection-popup.jp-ThemedContainer {
+  background: var(--jp-layout-color1);
+  border: 1px solid var(--jp-border-color1);
+  border-radius: 6px;
+  box-shadow: var(--jp-elevation-z6);
+  padding: 4px;
+  position: fixed;
+  z-index: 10;
+}
+
+.jp-chat-selection-popup > .jp-Toolbar {
+  border-bottom: none;
+  box-shadow: none;
+  padding: 0;
+
+  /* The toolbar is an inline element: remove the gap above it. */
+  vertical-align: top;
+}
+
+.jp-chat-selection-popup
+  > .jp-Toolbar[orientation='vertical']::part(positioning-region) {
+  align-items: stretch;
+}
+
+.jp-chat-selection-popup .jp-ToolbarButtonComponent {
+  height: 28px;
+  width: 100%;
+}
+
+.jp-chat-selection-popup .jp-ToolbarButtonComponent::part(control) {
+  justify-content: flex-start;
+  padding: 0 12px 0 8px;
+}
+
+.jp-chat-selection-popup .jp-ToolbarButtonComponent::part(content) {
+  gap: 8px;
+}
