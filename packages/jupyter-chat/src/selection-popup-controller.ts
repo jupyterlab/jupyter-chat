@@ -3,34 +3,58 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
+import { JupyterFrontEnd } from '@jupyterlab/application';
+import { setToolbar, ToolbarRegistry } from '@jupyterlab/apputils';
+import { CodeEditor } from '@jupyterlab/codeeditor';
 import { DocumentWidget } from '@jupyterlab/docregistry';
 import { Notebook } from '@jupyterlab/notebook';
+import { IObservableList } from '@jupyterlab/observables';
+import { ITranslator } from '@jupyterlab/translation';
+import { find } from '@lumino/algorithm';
+import { Token } from '@lumino/coreutils';
+import { ISignal, Signal } from '@lumino/signaling';
+import { Widget } from '@lumino/widgets';
 
-import { IChatModel } from './model';
-import { SelectionAction, SelectionActionContext } from './registers';
+import { SelectionContext } from './selection-to-input';
 import {
   ISelectionWatcher,
   SelectionWatcher,
   selectionsEqual
 } from './selection-watcher';
 import { IChatPanel, IChatTracker } from './tokens';
-import { getEditor, selectionFromOffsets } from './utils';
-import { SelectionPopup } from './widgets';
+import { IAttachmentSelection, INotebookAttachmentCell } from './types';
+import { getEditor } from './utils';
+import { SelectionPopup } from './widgets/selection-popup';
 
 /**
- * The editor of a cell, or of a file.
+ * The token providing the selection the commands of the selection popup apply
+ * to.
  */
-type IEditor = NonNullable<NonNullable<Notebook['activeCell']>['editor']>;
+export const ISelectionPopupController = new Token<ISelectionPopupController>(
+  '@jupyter/chat:ISelectionPopupController',
+  'The current editor selection, for the commands of the selection popup.'
+);
 
 /**
- * The popup, as the controller uses it.
+ * The interface of the selection popup controller, for the commands added to
+ * the popup.
  */
-export type ISelectionPopup = Pick<SelectionPopup, 'placeAt' | 'dismissed'> & {
-  context: SelectionActionContext | null;
-};
+export interface ISelectionPopupController {
+  /**
+   * The current selection, read from the editor, or `null` if there is none in
+   * a visible document.
+   */
+  readonly context: SelectionContext | null;
+
+  /**
+   * A signal emitting when the selection changed. A command that depends on the
+   * selection has to notify its own change then.
+   */
+  readonly contextChanged: ISignal<ISelectionPopupController, void>;
+}
 
 /**
- * Find the chat an action on a selection applies to: the current chat if it is
+ * Find the chat a command on a selection applies to: the current chat if it is
  * visible, else the first visible chat, else the current chat, else the first
  * chat. The chat can be hidden: revealing it is left to the caller.
  *
@@ -52,265 +76,175 @@ export function resolveSelectionDestination(
 }
 
 /**
- * Show and hide the popup over the selection of the editors, as the user
- * selects text, and build the context of its actions.
+ * Create the selection popup, show and hide it over the selection of the
+ * editors as the user selects text, and give that selection to its commands.
  *
- * Nothing is listened to while the controller is not enabled.
+ * The popup is not shown while the controller is not enabled.
  */
-export class SelectionPopupController {
+export class SelectionPopupController implements ISelectionPopupController {
   constructor(options: SelectionPopupController.IOptions) {
-    this._document = options.document;
+    this._shell = options.shell;
     this._watcher = options.watcher;
-    this._popup = options.popup;
-    this._getEditor = options.getEditor;
-    this._getWidget = options.getWidget;
-    this._resolveDestination = options.resolveDestination;
-    this._reveal = options.reveal;
-    this._openNewChat = options.openNewChat;
-    this._isEnabled = options.isEnabled;
+
+    this.popup = new SelectionPopup({
+      reposition: this._reposition,
+      translator: options.translator
+    });
+    if (options.toolbarFactory) {
+      setToolbar(this.popup, options.toolbarFactory);
+    }
+    Widget.attach(this.popup, document.body);
+
+    this.popup.dismissed.connect(this.dismiss, this);
+    this._watcher.selectionChanged.connect(this._onSelectionChanged, this);
+  }
+
+  readonly popup: SelectionPopup;
+
+  /**
+   * The current selection, or `null` if there is none in a visible document.
+   *
+   * It is read from the editor: the selection of the watcher can be 200 ms old.
+   */
+  get context(): SelectionContext | null {
+    return this._source()?.context ?? null;
+  }
+
+  get contextChanged(): ISignal<this, void> {
+    return this._contextChanged;
   }
 
   /**
-   * Start or stop listening, according to the setting. Call it when the
-   * setting changes.
+   * Whether the popup is shown over the selections, `false` until it is set.
    */
-  update(): void {
-    const enabled = this._isEnabled();
-    if (enabled === this._listening) {
+  get enabled(): boolean {
+    return this._enabled;
+  }
+  set enabled(enabled: boolean) {
+    if (this.isDisposed || enabled === this._enabled) {
       return;
     }
-    this._listening = enabled;
+    this._enabled = enabled;
     if (enabled) {
-      this._document.addEventListener('pointerdown', this._onPointerDown, true);
-      this._document.addEventListener('pointerup', this._onPointerUp, true);
-      this._document.addEventListener(
-        'pointercancel',
-        this._onPointerCancel,
-        true
-      );
-      this._watcher.selectionChanged.connect(this._onSelectionChanged, this);
-      this._popup.dismissed.connect(this._onDismissed, this);
+      document.addEventListener('pointerdown', this._handlePress, true);
+      document.addEventListener('pointerup', this._handleRelease, true);
+      document.addEventListener('pointercancel', this._handleRelease, true);
       this._dismissed = null;
       this._show();
     } else {
-      this._document.removeEventListener(
-        'pointerdown',
-        this._onPointerDown,
-        true
-      );
-      this._document.removeEventListener('pointerup', this._onPointerUp, true);
-      this._document.removeEventListener(
-        'pointercancel',
-        this._onPointerCancel,
-        true
-      );
-      this._watcher.selectionChanged.disconnect(this._onSelectionChanged, this);
-      this._popup.dismissed.disconnect(this._onDismissed, this);
+      document.removeEventListener('pointerdown', this._handlePress, true);
+      document.removeEventListener('pointerup', this._handleRelease, true);
+      document.removeEventListener('pointercancel', this._handleRelease, true);
       this._pressed = false;
-      this._pressTarget = null;
-      this._dismissed = null;
       this._hide();
     }
+  }
+
+  /**
+   * Whether the controller is disposed.
+   */
+  get isDisposed(): boolean {
+    return this.popup.isDisposed;
+  }
+
+  /**
+   * Hide the popup until the selection changes.
+   */
+  dismiss(): void {
+    this._dismissed = this._watcher.selection;
+    this._hide();
+  }
+
+  /**
+   * Dispose of the resources held by the controller.
+   */
+  dispose(): void {
+    if (this.isDisposed) {
+      return;
+    }
+    this.enabled = false;
+    cancelAnimationFrame(this._frame);
+    this.popup.dispose();
+    Signal.clearData(this);
+  }
+
+  /**
+   * Read the current selection of the document the watcher found one in.
+   */
+  private _source(): Private.ISource | null {
+    const watched = this._watcher.selection;
+    const widget = watched && this._getWidget(watched.widgetId);
+    // The editor of the active cell for a notebook. The watcher can still hold
+    // the selection of the cell the user just left.
+    const editor = widget?.isVisible ? getEditor(widget) : null;
+    if (!widget || !editor) {
+      return null;
+    }
+
+    // The type allows the end to come first.
+    const range = editor.getSelection();
+    const [from, to] = [range.start, range.end]
+      .map(position => editor.getOffsetAt(position))
+      .sort((a, b) => a - b);
+    if (from === to) {
+      return null;
+    }
+    const start = editor.getPositionAt(from);
+    const end = editor.getPositionAt(to);
+    // The end of the selection of an attachment is inclusive.
+    const last = editor.getPositionAt(to - 1);
+    const context = Private.createContext(widget, {
+      start: [start.line, start.column],
+      end: [last.line, last.column],
+      content: editor.doc.sliceString(from, to)
+    });
+    return context && { context, editor, widget, start, end };
+  }
+
+  /**
+   * Find a document in the shell, or return `null` if the widget is not one.
+   */
+  private _getWidget(id: string): DocumentWidget | null {
+    const widget = find(this._shell.widgets(), widget => widget.id === id);
+    return widget instanceof DocumentWidget ? widget : null;
+  }
+
+  /**
+   * Show the popup next to the current selection, or hide it.
+   */
+  private _show(): void {
+    const selection = this._watcher.selection;
+    // Dismissed by the user: show it again only for another selection.
+    if (this._dismissed && selectionsEqual(this._dismissed, selection)) {
+      return;
+    }
+    // Wait for the end of the drag: the pointer up shows it.
+    if (selection && this._pressed) {
+      return;
+    }
+    const source = this._source();
+    if (!source) {
+      this._hide();
+      return;
+    }
+    this._placed = source;
+    this.popup.active = true;
+    this._move();
   }
 
   /**
    * Move the popup next to the selection again, after a scroll, a resize or a
    * tick of the popup's timer. At most once per frame.
    */
-  reposition = (): void => {
-    if (!this._listening || this._frame) {
+  private _reposition = (): void => {
+    if (this._frame) {
       return;
     }
     this._frame = requestAnimationFrame(() => {
       this._frame = 0;
-      // The setting may have turned off while the frame was pending.
-      if (this._listening) {
-        this._move();
-      }
+      this._move();
     });
   };
-
-  /**
-   * Build the context to run an action with, from what is selected in the
-   * editor now: the selection of the watcher can be 200 ms old. Reveal the
-   * destination chat if the action needs it, and hide the popup.
-   *
-   * @returns the context, or `null` if nothing is selected.
-   */
-  beforeRun(action: SelectionAction): SelectionActionContext | null {
-    const watched = this._watcher.selection;
-    const widget = watched && this._getWidget(watched.widgetId);
-    const editor = widget && this._getEditor(widget);
-    if (!widget || !widget.isVisible || !editor) {
-      return null;
-    }
-    const from = editor.getOffsetAt(editor.getSelection().start);
-    const to = editor.getOffsetAt(editor.getSelection().end);
-    if (from === to) {
-      return null;
-    }
-    const start = Math.min(from, to);
-    const end = Math.max(from, to);
-    const text = editor.model.sharedModel.getSource().slice(start, end);
-    const selection = selectionFromOffsets(
-      offset => editor.getPositionAt(offset),
-      start,
-      end,
-      text
-    );
-    if (!selection) {
-      return null;
-    }
-
-    const destination = this._resolveDestination();
-    if (
-      destination &&
-      !destination.isVisible &&
-      action.revealsDestination !== false
-    ) {
-      this._reveal(destination);
-    }
-    this._onDismissed();
-    const cell = (widget.content as Notebook).activeCell;
-    return {
-      path: widget.context.path,
-      cellId: cell?.model.id,
-      cellType: Private.cellType(cell?.model.type),
-      selection,
-      ...this._destinationContext(destination)
-    };
-  }
-
-  /**
-   * Build the context of the actions from the selection of the watcher.
-   *
-   * @returns the context, with the editor and the widget it was read from, or
-   * `null` if the selection cannot be located in a document.
-   */
-  context(): SelectionPopupController.ISource | null {
-    const selection = this._watcher.selection;
-    if (!selection) {
-      return null;
-    }
-    const widget = this._getWidget(selection.widgetId);
-    if (!widget) {
-      return null;
-    }
-    // The selection of the watcher can belong to a cell that is not the active
-    // one for up to 200 ms: do not use the active cell.
-    const cell = selection.cellId
-      ? (widget.content as Notebook).widgets.find(
-          cell => cell.model.id === selection.cellId
-        )
-      : undefined;
-    const editor = selection.cellId ? cell?.editor : this._getEditor(widget);
-    if (!editor) {
-      return null;
-    }
-
-    try {
-      const from = editor.getOffsetAt(selection.start);
-      const to = editor.getOffsetAt(selection.end);
-      if (
-        editor.model.sharedModel.getSource().slice(from, to) !== selection.text
-      ) {
-        return null;
-      }
-      const snippet = selectionFromOffsets(
-        offset => editor.getPositionAt(offset),
-        from,
-        to,
-        selection.text
-      );
-      if (!snippet) {
-        return null;
-      }
-      const destination = this._resolveDestination();
-      return {
-        context: {
-          path: widget.context.path,
-          cellId: selection.cellId,
-          cellType: Private.cellType(cell?.model.type),
-          selection: snippet,
-          ...this._destinationContext(destination)
-        },
-        editor,
-        widget
-      };
-    } catch {
-      // The selection is stale: the editor was edited since the watcher
-      // polled it, and CodeMirror throws for a position out of the document.
-      return null;
-    }
-  }
-
-  /**
-   * Dispose the controller.
-   */
-  dispose(): void {
-    if (this._disposed) {
-      return;
-    }
-    this._disposed = true;
-    this._isEnabled = () => false;
-    this.update();
-    if (this._frame) {
-      cancelAnimationFrame(this._frame);
-      this._frame = 0;
-    }
-  }
-
-  /**
-   * The part of a context that comes from the destination chat. With no chat,
-   * it carries the way to open one, if the host provides it.
-   */
-  private _destinationContext(
-    destination: IChatPanel | null
-  ): Pick<SelectionActionContext, 'inputModel' | 'chatModel' | 'openNewChat'> {
-    return {
-      inputModel: destination?.model.input ?? null,
-      chatModel: destination?.model ?? null,
-      openNewChat: destination ? undefined : this._openNewChat
-    };
-  }
-
-  /**
-   * Show the popup next to the selection of the watcher, or hide it.
-   */
-  private _show(): void {
-    const selection = this._watcher.selection;
-    if (!selection) {
-      this._hide();
-      return;
-    }
-    // Dismissed by the user: show it again only for another selection.
-    if (this._dismissed && selectionsEqual(this._dismissed, selection)) {
-      return;
-    }
-    // Wait for the end of the drag: the pointer up shows it.
-    if (this._pressed) {
-      return;
-    }
-    const source = this.context();
-    if (!source) {
-      this._hide();
-      return;
-    }
-    try {
-      this._popup.context = source.context;
-      this._popup.placeAt(
-        source.editor.getCoordinateForPosition(selection.end),
-        source.widget.content.node.getBoundingClientRect()
-      );
-      this._placed = {
-        editor: source.editor,
-        widget: source.widget,
-        end: selection.end
-      };
-    } catch {
-      this._hide();
-    }
-  }
 
   /**
    * Move the popup to where its selection is now, and nothing else.
@@ -321,20 +255,27 @@ export class SelectionPopupController {
     if (!placed || this._pressed) {
       return;
     }
+    const { editor, widget } = placed;
+    let end;
+    let start;
     try {
-      this._popup.placeAt(
-        placed.editor.getCoordinateForPosition(placed.end),
-        placed.widget.content.node.getBoundingClientRect()
-      );
+      end = editor.getCoordinateForPosition(placed.end);
+      start = editor.getCoordinateForPosition(placed.start);
     } catch {
       // The document changed under the popup.
       this._hide();
+      return;
     }
+    this.popup.placeAt(end, start, widget.content.node.getBoundingClientRect());
   }
 
+  /**
+   * Hide the popup and stop following the selection.
+   */
   private _hide(): void {
-    this._popup.context = null;
     this._placed = null;
+    this.popup.active = false;
+    this.popup.hide();
   }
 
   private _onSelectionChanged(
@@ -344,132 +285,103 @@ export class SelectionPopupController {
     if (this._dismissed && !selectionsEqual(this._dismissed, selection)) {
       this._dismissed = null;
     }
-    this._show();
+    // First: the commands show or hide their buttons, which sizes the popup.
+    this._contextChanged.emit();
+    if (this._enabled) {
+      this._show();
+    }
   }
 
-  private _onDismissed(): void {
-    this._dismissed = this._watcher.selection;
-    this._hide();
-  }
-
-  private _onPointerDown = (event: PointerEvent): void => {
-    this._pressed = true;
-    this._pressTarget = event.target as Node | null;
+  private _handlePress = (event: PointerEvent): void => {
+    // A native context menu can take the release of another button.
+    if (event.button === 0) {
+      this._pressed = true;
+    }
   };
 
-  private _onPointerCancel = (): void => {
-    // A lost pointer-up would leave the press flag set, blocking later shows.
+  private _handleRelease = (): void => {
     this._pressed = false;
-    this._pressTarget = null;
-  };
-
-  private _onPointerUp = (): void => {
-    const target = this._pressTarget;
-    this._pressed = false;
-    this._pressTarget = null;
-
-    // Only a selection made in the document can show the popup.
-    const selection = this._watcher.selection;
-    const widget = selection && this._getWidget(selection.widgetId);
-    if (!target || !widget || !widget.node.contains(target)) {
-      return;
-    }
-    // The watcher can still hold the selection that a click has just collapsed.
-    const editor = this._getEditor(widget);
-    const collapsed =
-      !editor ||
-      editor.getOffsetAt(editor.getSelection().start) ===
-        editor.getOffsetAt(editor.getSelection().end);
-    if (collapsed) {
-      this._hide();
-      return;
-    }
     this._show();
   };
 
-  private _document: Document;
+  private _shell: JupyterFrontEnd.IShell;
   private _watcher: ISelectionWatcher;
-  private _popup: ISelectionPopup;
-  private _getEditor: SelectionPopupController.IOptions['getEditor'];
-  private _getWidget: SelectionPopupController.IOptions['getWidget'];
-  private _resolveDestination: SelectionPopupController.IOptions['resolveDestination'];
-  private _reveal: SelectionPopupController.IOptions['reveal'];
-  private _openNewChat: SelectionPopupController.IOptions['openNewChat'];
-  private _isEnabled: SelectionPopupController.IOptions['isEnabled'];
-  private _listening = false;
-  private _disposed = false;
+  private _enabled = false;
   private _pressed = false;
-  private _pressTarget: Node | null = null;
   private _dismissed: SelectionWatcher.Selection | null = null;
-  // What the popup is placed next to, or `null` while it has no context.
-  private _placed: {
-    editor: IEditor;
-    widget: DocumentWidget;
-    end: SelectionWatcher.Selection['end'];
-  } | null = null;
+  // What the popup is placed next to, or `null` while it is not active.
+  private _placed: Private.ISource | null = null;
   private _frame = 0;
+  private _contextChanged = new Signal<this, void>(this);
 }
 
 export namespace SelectionPopupController {
   export interface IOptions {
     /**
-     * The document to listen to the pointer on.
+     * The shell of the application, to find the document of a selection.
      */
-    document: Document;
+    shell: JupyterFrontEnd.IShell;
     /**
      * The selection watcher.
      */
     watcher: ISelectionWatcher;
     /**
-     * The popup.
+     * The factory of the toolbar items, such as the one `createToolbarFactory`
+     * returns. The popup never shows without an item.
+     *
+     * A button made by hand has to set `noFocusOnClick`, to run on the press:
+     * the popup is hidden before a click.
      */
-    popup: ISelectionPopup;
+    toolbarFactory?: (
+      popup: Widget
+    ) =>
+      | IObservableList<ToolbarRegistry.IToolbarItem>
+      | ToolbarRegistry.IToolbarItem[];
     /**
-     * Get the editor of a document widget (the active cell for a notebook).
+     * The translator for internationalization.
      */
-    getEditor: typeof getEditor;
-    /**
-     * Find the document widget of a selection by its ID.
-     */
-    getWidget: (id: string) => DocumentWidget | null;
-    /**
-     * Find the chat the actions apply to.
-     */
-    resolveDestination: () => IChatPanel | null;
-    /**
-     * Reveal a chat that is not visible.
-     */
-    reveal: (destination: IChatPanel) => void;
-    /**
-     * Create and open a chat when there is none, if the host can. Given to the
-     * actions in their context only while there is no chat.
-     */
-    openNewChat?: () => Promise<IChatModel | null>;
-    /**
-     * Whether the popup is enabled by the settings.
-     */
-    isEnabled: () => boolean;
-  }
-
-  /**
-   * A context together with the editor and the widget it was read from.
-   */
-  export interface ISource {
-    context: SelectionActionContext;
-    editor: IEditor;
-    widget: DocumentWidget;
+    translator?: ITranslator;
   }
 }
 
 namespace Private {
   /**
-   * The type of a cell, as an attachment of a notebook cell expects it.
+   * A selection, where it was read, and the positions of its two ends.
    */
-  export function cellType(
-    type: string | undefined
-  ): 'code' | 'markdown' | 'raw' | undefined {
-    return type === 'code' || type === 'markdown' || type === 'raw'
-      ? type
-      : undefined;
+  export interface ISource {
+    context: SelectionContext;
+    editor: CodeEditor.IEditor;
+    widget: DocumentWidget;
+    start: CodeEditor.IPosition;
+    end: CodeEditor.IPosition;
+  }
+
+  /**
+   * Describe a selection in a document, or return `null` in a cell of a type an
+   * attachment cannot have.
+   */
+  export function createContext(
+    widget: DocumentWidget,
+    selection: IAttachmentSelection
+  ): SelectionContext | null {
+    const { path } = widget.context;
+    const cell =
+      widget.content instanceof Notebook ? widget.content.activeCell : null;
+    if (!cell) {
+      return { type: 'file', path, selection };
+    }
+    const { id, type } = cell.model;
+    return isInputType(type)
+      ? { type: 'notebook', path, cell: { id, input_type: type }, selection }
+      : null;
+  }
+
+  /**
+   * Whether the type of a cell is one an attachment of a cell can have.
+   */
+  export function isInputType(
+    type: string
+  ): type is INotebookAttachmentCell['input_type'] {
+    return type === 'code' || type === 'markdown' || type === 'raw';
   }
 }

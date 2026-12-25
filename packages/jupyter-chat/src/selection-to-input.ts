@@ -4,8 +4,9 @@
  */
 
 import { Notification } from '@jupyterlab/apputils';
-import { TranslationBundle } from '@jupyterlab/translation';
+import { ITranslator, nullTranslator } from '@jupyterlab/translation';
 
+import { TRANSLATION_DOMAIN } from './context';
 import { IInputModel } from './input-model';
 import {
   IAttachment,
@@ -60,7 +61,7 @@ export type SelectionContext =
 
 /**
  * Add a selection to a chat input: as text, or as an attachment when it is too
- * long. The user is notified when it is not inserted as text.
+ * long. The user is notified when it is too long to be inserted as text.
  */
 export async function addSelectionToInput(options: {
   /**
@@ -73,11 +74,12 @@ export async function addSelectionToInput(options: {
    */
   getInput: () => IInputModel | null | Promise<IInputModel | null>;
   /**
-   * The translation bundle of the notifications.
+   * The translator for internationalization.
    */
-  trans: TranslationBundle;
+  translator?: ITranslator;
 }): Promise<void> {
-  const { context, getInput, trans } = options;
+  const { context, getInput, translator } = options;
+  const trans = (translator ?? nullTranslator).load(TRANSLATION_DOMAIN);
   const { length } = context.selection.content;
   if (length > MAX_ATTACHED_LENGTH) {
     Notification.warning(
@@ -98,7 +100,7 @@ export async function addSelectionToInput(options: {
     // The header comes first: it keeps a selection starting with "/" from
     // being read as a slash command. The text is sent as typed text, so
     // command providers such as mentions act on it, as on a paste.
-    const head = trimEnd(input.value);
+    const head = input.value.replace(/\s+$/, '');
     input.value = (head ? `${head}\n\n` : '') + selectionText(context) + '\n';
     input.cursorIndex = input.value.length;
     input.focus();
@@ -141,10 +143,6 @@ function attachmentFor(context: SelectionContext): IAttachment {
         mimetype: 'application/x-ipynb+json',
         cells: [{ ...context.cell, selection }]
       };
-    default: {
-      const _exhaustive: never = context;
-      return _exhaustive;
-    }
   }
 }
 
@@ -167,18 +165,6 @@ function selectionText(context: SelectionContext): string {
     `From ${codeSpan(path)}${cell}${range}:\n` +
     `${fence}\n${content}${newline}${fence}`
   );
-}
-
-/**
- * The text without its trailing whitespace (`String.trimEnd` is not in the
- * compilation target).
- */
-function trimEnd(text: string): string {
-  let end = text.length;
-  while (end > 0 && /\s/.test(text[end - 1])) {
-    end--;
-  }
-  return text.slice(0, end);
 }
 
 /**

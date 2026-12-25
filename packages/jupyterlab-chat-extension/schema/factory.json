@@ -55,8 +55,8 @@
       "default": false,
       "readOnly": false
     },
-    "showSelectionActions": {
-      "description": "Show a popup with actions, such as 'Add to chat', over the text selected in an editor.",
+    "showSelectionPopup": {
+      "description": "Show a popup with buttons, such as 'Add to chat', over the text selected in an editor.",
       "type": "boolean",
       "default": false,
       "readOnly": false

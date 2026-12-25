@@ -86,10 +86,10 @@ export interface ILabChatConfig extends IConfig {
   defaultDirectory?: string;
 
   /**
-   * Whether to show a popup with actions, such as "Add to chat", over a
+   * Whether to show a popup with buttons, such as "Add to chat", over a
    * selection in an editor.
    */
-  showSelectionActions?: boolean;
+  showSelectionPopup?: boolean;
 }
 
 /**

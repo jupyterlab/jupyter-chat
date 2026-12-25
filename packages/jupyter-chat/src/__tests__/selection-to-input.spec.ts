@@ -4,12 +4,9 @@
  */
 
 import { Notification } from '@jupyterlab/apputils';
-import { nullTranslator } from '@jupyterlab/translation';
 
 import { IInputModel } from '../input-model';
 import { SelectionContext, addSelectionToInput } from '../selection-to-input';
-
-const trans = nullTranslator.load('jupyterlab');
 
 const BLOCK = 'From ` a.ipynb ` (cell ` c1 `) lines 1-1:\n```\nx=\n```\n';
 
@@ -56,8 +53,7 @@ const makeInput = (
 const add = (input: Partial<IInputModel> | null, context = cellContext()) =>
   addSelectionToInput({
     context,
-    getInput: () => input as IInputModel | null,
-    trans
+    getInput: () => input as IInputModel | null
   });
 
 describe('addSelectionToInput', () => {
@@ -72,6 +68,14 @@ describe('addSelectionToInput', () => {
     expect(input.cursorIndex).toBe(BLOCK.length);
     expect(input.focus).toHaveBeenCalledTimes(1);
     expect(input.addAttachment).not.toHaveBeenCalled();
+  });
+
+  it('should write the first and the last line of the selection', async () => {
+    const input = makeInput();
+    const context = cellContext('b\nc');
+    context.selection = { start: [1, 0], end: [2, 0], content: 'b\nc' };
+    await add(input, context);
+    expect(input.value).toContain(' lines 2-3:\n');
   });
 
   it('should append after a draft, separated by a blank line', async () => {
@@ -110,8 +114,7 @@ describe('addSelectionToInput', () => {
     const input = makeInput();
     await addSelectionToInput({
       context: cellContext(),
-      getInput: async () => input as unknown as IInputModel,
-      trans
+      getInput: async () => input as unknown as IInputModel
     });
     expect(input.value).toBe(BLOCK);
 
@@ -182,9 +185,9 @@ describe('addSelectionToInput', () => {
 
   it.each([
     [
-      'a path with a backtick',
-      cellContext('x=', { path: 'a`b.ipynb' }),
-      'From `` a`b.ipynb `` (cell ` c1 `) lines 1-1:'
+      'a path with a backtick and a line break',
+      cellContext('x=', { path: 'a`b\n.ipynb' }),
+      'From `` a`b .ipynb `` (cell ` c1 `) lines 1-1:'
     ],
     [
       'a cell id that is not an nbformat id',
@@ -203,8 +206,7 @@ describe('addSelectionToInput', () => {
     const getInput = jest.fn();
     await addSelectionToInput({
       context: cellContext('x'.repeat(1_000_001)),
-      getInput,
-      trans
+      getInput
     });
     expect(warning).toHaveBeenCalledTimes(1);
     expect(warning.mock.calls[0][0]).toBe(

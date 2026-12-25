@@ -80,10 +80,7 @@ import {
 import { chatCommandRegistryPlugin } from './chat-commands/plugins';
 import { emojiCommandsPlugin } from './chat-commands/providers/emoji';
 import { mentionCommandsPlugin } from './chat-commands/providers/user-mention';
-import {
-  selectionActionRegistryPlugin,
-  selectionPopupPlugin
-} from './selection-actions/plugins';
+import { selectionPopupPlugin } from './selection-popup/plugins';
 
 const FACTORY = 'Chat';
 const CHAT_LIST_UPDATE_INTERVAL = 2000;
@@ -351,7 +348,7 @@ const chatConfig: JupyterFrontEndPlugin<IWidgetConfig> = {
           showDeleted: setting.get('showDeleted').composite as boolean,
           sendWithSelection: setting.get('sendWithSelection')
             .composite as boolean,
-          showSelectionActions: setting.get('showSelectionActions')
+          showSelectionPopup: setting.get('showSelectionPopup')
             .composite as boolean,
           defaultDirectory: currentDirectory
         };
@@ -1574,7 +1571,6 @@ export default [
   footerRegistry,
   inputToolbarFactory,
   preambleRegistry,
-  selectionActionRegistryPlugin,
   selectionPopupPlugin,
   selectionWatcher,
   emojiCommandsPlugin,

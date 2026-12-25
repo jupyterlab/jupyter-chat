@@ -34,9 +34,16 @@ describe('selectionsEqual', () => {
     expect(selectionsEqual(null, selection())).toBe(false);
   });
 
-  it('should not be equal when only the position differs', () => {
-    const moved = selection({ start: { line: 4, column: 2 } });
-    expect(selectionsEqual(selection(), moved)).toBe(false);
+  it.each([
+    { widgetId: 'w2' },
+    { cellId: 'c2' },
+    { text: 'other' },
+    { start: { line: 0, column: 0 } },
+    { start: { line: 1, column: 1 } },
+    { end: { line: 2, column: 5 } },
+    { end: { line: 1, column: 6 } }
+  ])('should not be equal when only this differs: %j', extra => {
+    expect(selectionsEqual(selection(), selection(extra))).toBe(false);
   });
 });
 

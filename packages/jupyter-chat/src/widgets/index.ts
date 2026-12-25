@@ -9,4 +9,3 @@ export * from './chat-sidebar';
 export * from './chat-widget';
 export * from './multichat-panel';
 export * from './placeholder';
-export * from './selection-popup';

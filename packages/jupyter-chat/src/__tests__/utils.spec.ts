@@ -4,7 +4,7 @@
  */
 
 import { IUser } from '../types';
-import { replaceMentionToSpan, selectionFromOffsets } from '../utils';
+import { replaceMentionToSpan } from '../utils';
 
 const user = (mention_name: string): IUser => ({
   username: mention_name.toLowerCase(),
@@ -63,22 +63,5 @@ describe('replaceMentionToSpan', () => {
     expect(replaceMentionToSpan('@Dan and @Dané', user('Dan'))).toBe(
       `${span('Dan')} and @Dané`
     );
-  });
-});
-
-// Converts an offset in `text` to a position.
-const positionAt = (text: string) => (offset: number) => {
-  const lines = text.slice(0, offset).split('\n');
-  return { line: lines.length - 1, column: lines[lines.length - 1].length };
-};
-
-describe('selectionFromOffsets', () => {
-  // The end of the range is inclusive.
-  it('should convert a range across lines', () => {
-    expect(selectionFromOffsets(positionAt('ab\ncd'), 1, 4, 'b\nc')).toEqual({
-      start: [0, 1],
-      end: [1, 0],
-      content: 'b\nc'
-    });
   });
 });
