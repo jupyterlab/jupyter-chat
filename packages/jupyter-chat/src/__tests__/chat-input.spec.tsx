@@ -111,12 +111,25 @@ describe('ChatInput sent messages history', () => {
   const textarea = (): HTMLTextAreaElement =>
     container.querySelector('[role="combobox"]')!;
 
-  const press = (key: string) => {
+  const press = (key: string, init: KeyboardEventInit = {}) => {
     act(() => {
       textarea().dispatchEvent(
-        new KeyboardEvent('keydown', { key, bubbles: true })
+        new KeyboardEvent('keydown', { key, bubbles: true, ...init })
       );
     });
+  };
+
+  const cursorAt = (pos: number) => {
+    act(() => {
+      textarea().setSelectionRange(pos, pos);
+    });
+  };
+
+  const setMessages = (messages: IMessageContent[]) => {
+    model.input.chatContext = {
+      user: { username: 'me' },
+      messages
+    } as unknown as IChatContext;
   };
 
   beforeEach(() => {
@@ -154,10 +167,13 @@ describe('ChatInput sent messages history', () => {
   it('should cycle through the sent messages with the arrow keys', () => {
     press('ArrowUp');
     expect(textarea().value).toBe('second');
+    // In a browser, up first moves the cursor to the start of the text.
+    cursorAt(0);
     press('ArrowUp');
     expect(textarea().value).toBe('first');
     press('ArrowUp');
     expect(textarea().value).toBe('first');
+    cursorAt(textarea().value.length);
     press('ArrowDown');
     expect(textarea().value).toBe('second');
     press('ArrowDown');
@@ -170,5 +186,43 @@ describe('ChatInput sent messages history', () => {
     });
     press('ArrowUp');
     expect(textarea().value).toBe('draft');
+  });
+
+  it('should not recall a message when a modifier is held', () => {
+    press('ArrowUp', { shiftKey: true });
+    expect(textarea().value).toBe('');
+    press('ArrowUp', { ctrlKey: true });
+    expect(textarea().value).toBe('');
+  });
+
+  it('should skip messages with an empty body', () => {
+    setMessages([message('first', 'me'), message('  ', 'me')]);
+    press('ArrowUp');
+    expect(textarea().value).toBe('first');
+  });
+
+  it('should only switch messages from the start or end of the text', () => {
+    setMessages([message('first', 'me'), message('line 1\nline 2', 'me')]);
+
+    press('ArrowUp');
+    expect(textarea().value).toBe('line 1\nline 2');
+
+    // The cursor is not at the start, so up moves inside the message.
+    cursorAt(3);
+    press('ArrowUp');
+    expect(textarea().value).toBe('line 1\nline 2');
+
+    // From the start, up recalls the previous message.
+    cursorAt(0);
+    press('ArrowUp');
+    expect(textarea().value).toBe('first');
+
+    // Down only recalls the newer message from the end of the text.
+    cursorAt(2);
+    press('ArrowDown');
+    expect(textarea().value).toBe('first');
+    cursorAt(textarea().value.length);
+    press('ArrowDown');
+    expect(textarea().value).toBe('line 1\nline 2');
   });
 });

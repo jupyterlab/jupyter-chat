@@ -289,9 +289,19 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
    * is empty or still shows a recalled message (see #612).
    */
   function recallSentMessage(event: React.KeyboardEvent<HTMLInputElement>) {
+    // Keep the default behaviour when a modifier is held (e.g. shift+up selects).
+    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+
     const username = model.chatContext?.user?.username;
     const sentMessages = (model.chatContext?.messages ?? [])
-      .filter(msg => msg.sender.username === username && !msg.deleted)
+      .filter(
+        msg =>
+          msg.sender.username === username &&
+          !msg.deleted &&
+          msg.body.trim() !== ''
+      )
       .map(msg => msg.body);
 
     if (sentMessages.length === 0) {
@@ -306,6 +316,19 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
     historyIndex.current = index;
 
     if (index === null && input !== '') {
+      return;
+    }
+
+    // Only switch messages when the cursor is at the very start (up) or the
+    // very end (down), so it can still move inside a long recalled message.
+    const textarea = inputRef.current;
+    if (event.key === 'ArrowUp' && textarea?.selectionEnd !== 0) {
+      return;
+    }
+    if (
+      event.key === 'ArrowDown' &&
+      textarea?.selectionStart !== input.length
+    ) {
       return;
     }
 
