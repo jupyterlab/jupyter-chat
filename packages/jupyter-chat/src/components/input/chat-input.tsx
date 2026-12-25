@@ -41,6 +41,7 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
 
   const [input, setInput] = useState<string>(model.value);
   const inputRef = useRef<HTMLInputElement>();
+  const historyIndex = useRef<number | null>(null);
 
   const chatCommands = useChatCommands(model, chatCommandRegistry);
 
@@ -284,6 +285,72 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
     placeholder ?? trans.__('Type a chat message, @ to mention...');
 
   /**
+   * Browse the user's sent messages with the arrow keys, only when the input
+   * is empty or still shows a recalled message (see #612).
+   */
+  function recallSentMessage(event: React.KeyboardEvent<HTMLInputElement>) {
+    // Keep the default behaviour when a modifier is held (e.g. shift+up selects).
+    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+
+    const username = model.chatContext?.user?.username;
+    const sentMessages = (model.chatContext?.messages ?? [])
+      .filter(
+        msg =>
+          msg.sender.username === username &&
+          !msg.deleted &&
+          msg.body.trim() !== ''
+      )
+      .map(msg => msg.body);
+
+    if (sentMessages.length === 0) {
+      return;
+    }
+
+    let index = historyIndex.current;
+    if (index !== null && input !== sentMessages[index]) {
+      // The recalled message was edited, so stop browsing.
+      index = null;
+    }
+    historyIndex.current = index;
+
+    if (index === null && input !== '') {
+      return;
+    }
+
+    // Only switch messages when the cursor is at the very start (up) or the
+    // very end (down), so it can still move inside a long recalled message.
+    const textarea = inputRef.current;
+    if (event.key === 'ArrowUp' && textarea?.selectionEnd !== 0) {
+      return;
+    }
+    if (
+      event.key === 'ArrowDown' &&
+      textarea?.selectionStart !== input.length
+    ) {
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      index = Math.max((index ?? sentMessages.length) - 1, 0);
+    } else if (index === null) {
+      return;
+    } else {
+      index += 1;
+    }
+
+    event.preventDefault();
+    if (index < sentMessages.length) {
+      historyIndex.current = index;
+      model.value = sentMessages[index];
+    } else {
+      historyIndex.current = null;
+      model.value = '';
+    }
+  }
+
+  /**
    * `handleKeyDown()`: callback invoked when the user presses any key in the
    * `TextField` component. This is used to send the message when a user presses
    * "Enter". This also handles many of the edge cases in the MUI Autocomplete
@@ -299,6 +366,9 @@ export function ChatInput(props: ChatInput.IProps): JSX.Element {
       !chatCommands.menu.open
     ) {
       event.stopPropagation();
+      if (!props.edit) {
+        recallSentMessage(event);
+      }
       return;
     }
 
