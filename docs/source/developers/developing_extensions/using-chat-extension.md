@@ -110,52 +110,100 @@ const customCommandsPlugin: JupyterFrontEndPlugin<void> = {
 };
 ```
 
-### ISelectionActionRegistry
+(selection-popup-controller)=
 
-This token allows external extensions to register actions in the popup displayed over
-the text selected in a notebook cell or in a file editor (see the `showSelectionActions`
-[setting](#chat-settings)). The built-in _Add to chat_ action is registered this way.
+### ISelectionPopupController
 
-An action receives a `SelectionActionContext`: the selection (`path`, `cellId` and
-`cellType` for a notebook cell, and `selection` with the range and the content) and the
-destination chat (`inputModel` and `chatModel`, `null` when no chat is open). When no chat is open and the chat panel is
-available, the context also has `openNewChat()`, which creates a chat, opens it in the
-panel and resolves with its model (or `null` if it could not). The built-in action uses it
-to stay enabled with no chat; an action that does not need a chat can ignore it. Before
-an action runs, a hidden destination chat is brought to the front; set
-`revealsDestination: false` on an action that does not use the chat. The actions are
-displayed in the order they were added. The popup is meant for the mouse: an action added
-here has no keyboard route unless its extension also registers a command. Only chats of
-the `jupyterlab-chat` extension can receive a selection.
+The popup displayed over the text selected in a notebook cell or in a file editor (see the
+`showSelectionPopup` [setting](#chat-settings)) is a JupyterLab toolbar, whose buttons are
+commands. An extension adds a button by adding an item to the `SelectionPopup` toolbar, in
+the settings schema of its plugin:
+
+```json
+{
+  "title": "Explain the selection",
+  "type": "object",
+  "jupyter.lab.toolbars": {
+    "SelectionPopup": [
+      {
+        "name": "my-extension-explain",
+        "command": "my-extension:explain",
+        "label": "Explain"
+      }
+    ]
+  }
+}
+```
+
+- `name` must be unique: two items with the same name are merged into one.
+- `label` is the text of the button. Without it, a command with an icon is displayed as its
+  icon only.
+
+The `ISelectionPopupController` token gives the current selection to the command:
 
 ```ts
-import { ISelectionActionRegistry } from '@jupyter/chat';
-import { JupyterFrontEndPlugin } from '@jupyterlab/application';
+import {
+  addSelectionToInput,
+  IChatTracker,
+  ISelectionPopupController,
+  resolveSelectionDestination
+} from '@jupyter/chat';
+import {
+  JupyterFrontEnd,
+  JupyterFrontEndPlugin
+} from '@jupyterlab/application';
+import { ITranslator } from '@jupyterlab/translation';
 
-const selectionActionPlugin: JupyterFrontEndPlugin<void> = {
-  id: 'my-extension:selection-action',
+const explainPlugin: JupyterFrontEndPlugin<void> = {
+  id: 'my-extension:explain',
   autoStart: true,
-  requires: [ISelectionActionRegistry],
-  activate: (app, registry: ISelectionActionRegistry) => {
-    registry.addAction({
-      id: 'my-extension:explain',
-      label: 'Explain',
-      isEnabled: context => context.inputModel !== null,
-      run: context => {
-        const input = context.inputModel;
-        if (input) {
-          input.value = `${input.value}\nExplain this:\n\n${context.selection.content}`;
-          input.focus();
+  requires: [ISelectionPopupController, IChatTracker, ITranslator],
+  activate: (
+    app: JupyterFrontEnd,
+    popup: ISelectionPopupController,
+    tracker: IChatTracker,
+    translator: ITranslator
+  ) => {
+    const command = 'my-extension:explain';
+    app.commands.addCommand(command, {
+      label: 'Explain the selection',
+      describedBy: { args: { type: 'object', properties: {} } },
+      isEnabled: () => !!popup.context,
+      execute: async () => {
+        const context = popup.context;
+        const input = resolveSelectionDestination(tracker)?.model.input;
+        if (!context || !input) {
+          return;
         }
+        await addSelectionToInput({
+          context,
+          getInput: () => input,
+          translator
+        });
+        input.value += '\nExplain this code.';
       }
     });
+    popup.contextChanged.connect(() =>
+      app.commands.notifyCommandChanged(command)
+    );
   }
 };
 ```
 
-The built-in _Add to chat_ action writes the selection into the input as text (a header
-line and a code block) up to 20,000 characters, and adds it as an attachment of the
-notebook cell or of the file above that, up to 1,000,000 characters.
+- `context` is the selection in a file (`type: 'file'`) or in a notebook cell
+  (`type: 'notebook'`, with the `id` and the type of the `cell`), or `null` when nothing is
+  selected in a visible document. Check it in `execute` too: `commands.execute()` does not
+  check `isEnabled`.
+- `contextChanged` is emitted when the selection changes. Notify the change of the command
+  then, to update its button.
+- Use `isVisible` to remove the button when the command does not apply to the selection,
+  for example outside of a notebook. The popup is not displayed when it has no button.
+- The items are meant to be buttons: a press in the popup leaves the focus in the editor.
+
+`addSelectionToInput` writes the selection into the input as text: a header line and a code
+block. Above 20,000 characters it attaches the notebook cell or the file instead, and above
+1,000,000 it adds nothing. `resolveSelectionDestination` finds the chat that _Add to chat_
+uses. That chat can be hidden.
 
 The token is provided by `jupyterlab-chat-extension`. An extension using it must share
 `@jupyter/chat` with the host (`"bundled": false, "singleton": true` in the
