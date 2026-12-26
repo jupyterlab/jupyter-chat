@@ -85,6 +85,17 @@ def test_notebook_attachment_preserves_typed_cells_and_none():
     assert NotebookAttachment(value="notebook.ipynb").cells is None
 
 
+def test_saved_notebook_attachment_without_mimetype_gets_default():
+    chat = YChat()
+    saved = {"type": "notebook", "value": "notebook.ipynb"}
+    chat._yattachments.update({"missing": saved, "null": {**saved, "mimetype": None}})
+
+    attachments = chat.get_attachments()
+
+    assert attachments["missing"].mimetype == "application/x-ipynb+json"
+    assert attachments["null"].mimetype == "application/x-ipynb+json"
+
+
 def test_create_id_updates_metadata_synchronously():
     chat = YChat()
 

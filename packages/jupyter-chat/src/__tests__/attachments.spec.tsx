@@ -41,6 +41,7 @@ describe('AttachmentPreviewList', () => {
       {
         type: 'notebook',
         value: 'analysis.ipynb',
+        mimetype: 'application/x-ipynb+json',
         cells: [
           {
             id: 'cell-1',

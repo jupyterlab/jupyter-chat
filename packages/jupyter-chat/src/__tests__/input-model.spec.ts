@@ -135,6 +135,7 @@ describe('test input model', () => {
       model.addAttachment({
         type: 'notebook',
         value: 'analysis.ipynb',
+        mimetype: 'application/x-ipynb+json',
         cells: [
           { id: 'cell-1', input_type: 'code' },
           { id: 'cell-2', input_type: 'markdown' }
@@ -145,6 +146,7 @@ describe('test input model', () => {
       model.addAttachment({
         type: 'notebook',
         value: 'analysis.ipynb',
+        mimetype: 'application/x-ipynb+json',
         cells: [
           { id: 'cell-2', input_type: 'markdown' },
           { id: 'cell-3', input_type: 'code' }
@@ -170,6 +172,7 @@ describe('test input model', () => {
       model.addAttachment({
         type: 'notebook',
         value: 'analysis.ipynb',
+        mimetype: 'application/x-ipynb+json',
         cells: [{ id: 'cell-1', input_type: 'code' }]
       });
 
@@ -179,6 +182,7 @@ describe('test input model', () => {
       model.addAttachment({
         type: 'notebook',
         value: 'analysis.ipynb',
+        mimetype: 'application/x-ipynb+json',
         cells: [{ id: 'cell-1', input_type: 'code' }]
       });
 
