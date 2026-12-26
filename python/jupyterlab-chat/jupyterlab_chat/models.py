@@ -213,9 +213,9 @@ class NotebookAttachment:
 
     type: Literal['notebook'] = 'notebook'
 
-    mimetype: str | None = None
+    mimetype: str = "application/x-ipynb+json"
     """
-    (optional) The mime type of the notebook. Defaults to `None`.
+    The mime type of the notebook. Defaults to "application/x-ipynb+json".
     """
 
     cells: list[NotebookAttachmentCell] | None = None
@@ -224,6 +224,10 @@ class NotebookAttachment:
     """
 
     def __post_init__(self) -> None:
+        # Chats saved while the mimetype was optional can store `null`.
+        if self.mimetype is None:
+            self.mimetype = "application/x-ipynb+json"
+
         if self.cells is None:
             return
 

@@ -253,9 +253,9 @@ export interface INotebookAttachment {
    */
   value: string;
   /**
-   * (optional) The MIME type of the attachment.
+   * The MIME type of the notebook, usually `application/x-ipynb+json`.
    */
-  mimetype?: string;
+  mimetype: string;
   /**
    * (optional) A list of cells in the notebook.
    */
