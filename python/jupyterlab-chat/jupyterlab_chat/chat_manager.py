@@ -105,6 +105,7 @@ class ChatManager(LoggingConfigurable):
         )
         if start_scanner:
             self._scanner.start()
+        )
 
     @property
     def _root_dir(self) -> Path:
@@ -350,6 +351,24 @@ class ChatManager(LoggingConfigurable):
                 )
                 return
             chat_id = model.get_id()
+            # PATCH(jupyter-ai stall fix): the room was recreated after the
+            # previous instance died (reconnect after the room was freed; JSD
+            # emits no clean event on room free). Signal the old instance's
+            # death first so downstream consumers (MessageRouter, PersonaManager)
+            # tear down registrations bound to the orphaned model.
+            stale_model = self._chats_by_id.get(chat_id)
+            if stale_model is not None and stale_model is not model:
+                self.log.debug(
+                    "Chat %s room recreated; emitting closed for stale instance",
+                    chat_id,
+                )
+                self._emit_event(
+                    ChatEvent(
+                        path=path,
+                        action=ChatEventAction.CLOSED,
+                        chat_id=chat_id,
+                    )
+                )
             self._chats_by_id[chat_id] = model
             self._last_activity_by_id[chat_id] = time.time()
             self._emit_event(
