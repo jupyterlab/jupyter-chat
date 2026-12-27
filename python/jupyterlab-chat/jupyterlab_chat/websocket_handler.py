@@ -84,7 +84,7 @@ class WSChatHandler(JupyterHandler, websocket.WebSocketHandler):
         if result is not None:
             await result
 
-    def open(self, *args: str, **kwargs: str):
+    async def open(self, *args: str, **kwargs: str):
         # tornado url-unescapes the captured route segment, so ``args[0]`` is the
         # decoded chat path (with slashes restored).
         path = args[0] if args else ""
@@ -99,7 +99,7 @@ class WSChatHandler(JupyterHandler, websocket.WebSocketHandler):
 
         # The manager owns get-or-create and emits the `opened` lifecycle event
         # (once, when the model is first created).
-        model = self._chat_manager.ws_open(path)
+        model = await self._chat_manager.ws_open(path)
         self._model = model
 
         # Register the connecting user using the server's authenticated identity.

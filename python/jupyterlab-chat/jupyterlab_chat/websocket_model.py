@@ -1,6 +1,8 @@
 # Copyright (c) Jupyter Development Team.
 # Distributed under the terms of the Modified BSD License.
 
+import asyncio
+import inspect
 import json
 import logging
 import os
@@ -12,9 +14,10 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from jupyter_core.utils import ensure_async
 from jupyter_events import EventLogger
 from jupyter_server.services.contents.manager import ContentsManager
-from tornado import websocket
+from tornado import web, websocket
 
 from .ws_messages import (
     ServerMessageMessage,
@@ -56,11 +59,14 @@ class WsChatModel(BaseChatModel):
     def __init__(
         self,
         path: str,
-        root_dir: Path,
+        root_dir: Path | None = None,
         event_logger: EventLogger | None = None,
+        contents_manager: ContentsManager | None = None,
     ):
         self.path = path
         self.root_dir = root_dir
+        self._contents_manager = contents_manager
+        self._pending_save: asyncio.Task[None] | None = None
         self.handlers: dict[str, websocket.WebSocketHandler] = {}
         # Number of open ``keep_alive()`` contexts. While > 0 the ChatManager
         # will not free this model even with no connected clients (see
@@ -97,16 +103,41 @@ class WsChatModel(BaseChatModel):
             "metadata": self._metadata,
         }
 
-    def load_from_file(self) -> None:
-        full_path = self.root_dir / self.path
-        try:
-            with open(full_path, encoding="utf-8") as f:
-                content = json.load(f)
+    async def load_from_file(self) -> None:
+        content: dict[str, Any] | None = None
+        if self._contents_manager is not None:
+            try:
+                model = await ensure_async(
+                    self._contents_manager.get(
+                        self.path, content=True, type="file", format="text"
+                    )
+                )
+                raw = model.get("content", "") if isinstance(model, dict) else ""
+                if isinstance(raw, dict):
+                    content = raw
+                elif raw:
+                    content = json.loads(raw)
+                else:
+                    content = {}
+            except web.HTTPError as e:
+                if e.status_code != 404:
+                    raise
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        else:
+            full_path = (self.root_dir or Path(".")) / self.path
+            try:
+                with open(full_path, encoding="utf-8") as f:
+                    content = json.load(f)
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+
+        if isinstance(content, dict):
             self._messages = content.get("messages", [])
             self._users = content.get("users", {})
             self._attachments = content.get("attachments", {})
             self._metadata = content.get("metadata", {})
-        except (FileNotFoundError, json.JSONDecodeError):
+        else:
             self._metadata = {}
         # A stable id lives in the chat file's metadata (same as the
         # collaborative model). Generate one if the file has none yet; it is
@@ -114,10 +145,53 @@ class WsChatModel(BaseChatModel):
         self._metadata.setdefault("id", uuid.uuid4().hex)
         self._indexes_by_id = {m["id"]: i for i, m in enumerate(self._messages) if "id" in m}
 
+    def _save_payload(self) -> dict[str, Any]:
+        return {
+            "type": "file",
+            "format": "text",
+            "content": json.dumps(self.to_dict(), indent=2),
+        }
+
     def save(self) -> None:
-        full_path = self.root_dir / self.path
-        with open(full_path, "w", encoding="utf-8") as f:
-            json.dump(self.to_dict(), f, indent=2)
+        if self._contents_manager is None:
+            full_path = (self.root_dir or Path(".")) / self.path
+            with open(full_path, "w", encoding="utf-8") as f:
+                json.dump(self.to_dict(), f, indent=2)
+            return
+
+        result = self._contents_manager.save(self._save_payload(), self.path)
+        if inspect.isawaitable(result):
+            # AsyncContentsManager.save returns a coroutine; queue it behind any
+            # in-flight save so rapid updates persist in order.
+            previous = self._pending_save
+
+            async def _run_save() -> None:
+                if previous is not None and not previous.done():
+                    try:
+                        await previous
+                    except Exception:
+                        pass
+                try:
+                    await result
+                except Exception:
+                    _log.exception("Failed to save chat '%s' via ContentsManager", self.path)
+
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                if inspect.iscoroutine(result):
+                    result.close()
+                _log.error(
+                    "Cannot schedule async ContentsManager save for '%s' without a running event loop",
+                    self.path,
+                )
+                return
+            self._pending_save = loop.create_task(_run_save())
+
+    async def flush_saves(self) -> None:
+        """Await any pending async ContentsManager save task."""
+        if self._pending_save is not None:
+            await self._pending_save
 
     def broadcast(self, message: str) -> None:
         for handler in list(self.handlers.values()):

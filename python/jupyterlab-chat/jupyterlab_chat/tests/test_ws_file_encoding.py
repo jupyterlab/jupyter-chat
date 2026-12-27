@@ -2,6 +2,7 @@
 # Distributed under the terms of the Modified BSD License.
 """Tests that WsChatModel reads .chat files as UTF-8 whatever the locale."""
 
+import asyncio
 import builtins
 import json
 
@@ -31,5 +32,5 @@ def test_load_from_file_reads_utf8_with_non_utf8_locale(tmp_path, cp1253_locale)
         json.dumps(content, ensure_ascii=False).encode("utf-8")
     )
     model = WsChatModel(path="chat.chat", root_dir=tmp_path)
-    model.load_from_file()
+    asyncio.run(model.load_from_file())
     assert [m.body for m in model.get_messages()] == ["ρ"]

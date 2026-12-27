@@ -65,7 +65,7 @@ def test_ws_open_emits_opened_once_and_get(tmp_path):
         mgr = _make_manager(tmp_path, capture)
         (tmp_path / "a.chat").write_text("{}")
 
-        model = mgr.ws_open("a.chat")
+        model = await mgr.ws_open("a.chat")
         assert isinstance(model, WsChatModel)
         await _drain()
         opened = _find(capture, "a.chat", "opened")
@@ -78,7 +78,7 @@ def test_ws_open_emits_opened_once_and_get(tmp_path):
 
         # second connection to same path: no duplicate `opened`
         capture.clear()
-        mgr.ws_open("a.chat")
+        await mgr.ws_open("a.chat")
         await _drain()
         assert capture == []
 
@@ -107,12 +107,12 @@ def test_inactivity_frees_model(tmp_path):
         capture: list = []
         mgr = _make_manager(tmp_path, capture)
         (tmp_path / "c.chat").write_text("{}")
-        model = mgr.ws_open("c.chat")
+        model = await mgr.ws_open("c.chat")
         assert not model.handlers  # no connected clients
 
         mgr._last_activity_by_id[model.get_id()] = time.time() - 10_000  # stale
         capture.clear()
-        mgr._scan_freeable_chats()
+        await mgr._scan_freeable_chats()
         await _drain()
 
         assert mgr.get(model.get_id()) is None  # garbage-collected
@@ -128,11 +128,11 @@ def test_connected_client_keeps_model_alive(tmp_path):
     async def run():
         mgr = _make_manager(tmp_path, [])
         (tmp_path / "d.chat").write_text("{}")
-        model = mgr.ws_open("d.chat")
+        model = await mgr.ws_open("d.chat")
         model.handlers["client-1"] = object()  # simulate a connected client
         mgr._last_activity_by_id[model.get_id()] = time.time() - 10_000
 
-        mgr._scan_freeable_chats()
+        await mgr._scan_freeable_chats()
         assert mgr.get(model.get_id()) is model  # kept because a client is connected
         mgr.stop()
 
@@ -145,11 +145,11 @@ def test_deletion_frees_model(tmp_path):
         mgr = _make_manager(tmp_path, capture)
         chat = tmp_path / "e.chat"
         chat.write_text("{}")
-        model = mgr.ws_open("e.chat")
+        model = await mgr.ws_open("e.chat")
 
         chat.unlink()  # deleted via filesystem/ContentsManager
         capture.clear()
-        mgr._scan_freeable_chats()
+        await mgr._scan_freeable_chats()
         await _drain()
 
         assert mgr.get(model.get_id()) is None
@@ -172,7 +172,7 @@ def test_last_client_gone_frees_model(tmp_path):
         chat = tmp_path / "r.chat"
         chat.write_text("{}")
 
-        m1 = mgr.ws_open("r.chat")
+        m1 = await mgr.ws_open("r.chat")
         m1.handlers["client-1"] = SimpleNamespace(write_message=lambda *a, **k: None)
         m1.add_message(NewMessage(body="first message", sender="u"))
 
@@ -187,7 +187,7 @@ def test_last_client_gone_frees_model(tmp_path):
         assert closed["chat_id"] == m1.get_id()
 
         # Reopening builds a fresh model, not the stale in-memory instance.
-        m2 = mgr.ws_open("r.chat")
+        m2 = await mgr.ws_open("r.chat")
         assert m2 is not m1
         mgr.stop()
 
@@ -203,12 +203,12 @@ def test_reopen_while_live_reuses_in_memory_model(tmp_path):
         mgr = _make_manager(tmp_path, [])
         (tmp_path / "r.chat").write_text("{}")
 
-        m1 = mgr.ws_open("r.chat")
+        m1 = await mgr.ws_open("r.chat")
         m1.handlers["client-1"] = SimpleNamespace(write_message=lambda *a, **k: None)
         m1.add_message(NewMessage(body="first message", sender="u"))
 
         # A second client connects while the first is still present.
-        m2 = mgr.ws_open("r.chat")
+        m2 = await mgr.ws_open("r.chat")
         assert m2 is m1  # same live model
         assert len(m2._messages) == 1  # nothing reloaded or reset
         mgr.stop()
@@ -237,7 +237,7 @@ def test_client_connected_and_disconnected_events(tmp_path):
         # A live model must exist for client events to carry its chat_id (in
         # production the WS handler calls ws_open before on_client_connect).
         (tmp_path / "a.chat").write_text("{}")
-        model = mgr.ws_open("a.chat")
+        model = await mgr.ws_open("a.chat")
         chat_id = model.get_id()
 
         mgr.on_client_connect("a.chat", "client-1", chat_id)
@@ -262,11 +262,11 @@ _ROOM_ID = "text:chat:some-room-id"
 _SCHEMA_ID = "https://schema.jupyter.org/jupyter_collaboration/awareness/v1"
 
 
-def _make_manager_with_rtc_model(tmp_path, capture):
+async def _make_manager_with_rtc_model(tmp_path, capture):
     """Manager with a WsChatModel that has a room_id set (simulating RTC)."""
     mgr = _make_manager(tmp_path, capture)
     (tmp_path / "a.chat").write_text("{}")
-    model = mgr.ws_open("a.chat")
+    model = await mgr.ws_open("a.chat")
     model.room_id = _ROOM_ID
     return mgr, model
 
@@ -274,7 +274,7 @@ def _make_manager_with_rtc_model(tmp_path, capture):
 def test_rtc_awareness_join_emits_client_connected(tmp_path):
     async def run():
         capture: list = []
-        mgr, model = _make_manager_with_rtc_model(tmp_path, capture)
+        mgr, model = await _make_manager_with_rtc_model(tmp_path, capture)
         chat_id = model.get_id()
         await _drain()
         capture.clear()
@@ -295,7 +295,7 @@ def test_rtc_awareness_join_emits_client_connected(tmp_path):
 def test_rtc_awareness_leave_emits_client_disconnected(tmp_path):
     async def run():
         capture: list = []
-        mgr, model = _make_manager_with_rtc_model(tmp_path, capture)
+        mgr, model = await _make_manager_with_rtc_model(tmp_path, capture)
         chat_id = model.get_id()
         await _drain()
         capture.clear()
@@ -316,7 +316,7 @@ def test_rtc_awareness_leave_emits_client_disconnected(tmp_path):
 def test_rtc_awareness_non_chat_room_ignored(tmp_path):
     async def run():
         capture: list = []
-        mgr, _ = _make_manager_with_rtc_model(tmp_path, capture)
+        mgr, _ = await _make_manager_with_rtc_model(tmp_path, capture)
         await _drain()
         capture.clear()
 
@@ -334,7 +334,7 @@ def test_rtc_awareness_non_chat_room_ignored(tmp_path):
 def test_rtc_awareness_unknown_room_ignored(tmp_path):
     async def run():
         capture: list = []
-        mgr, _ = _make_manager_with_rtc_model(tmp_path, capture)
+        mgr, _ = await _make_manager_with_rtc_model(tmp_path, capture)
         await _drain()
         capture.clear()
 
@@ -352,7 +352,7 @@ def test_rtc_awareness_unknown_room_ignored(tmp_path):
 def test_rtc_awareness_unknown_action_ignored(tmp_path):
     async def run():
         capture: list = []
-        mgr, _ = _make_manager_with_rtc_model(tmp_path, capture)
+        mgr, _ = await _make_manager_with_rtc_model(tmp_path, capture)
         await _drain()
         capture.clear()
 
