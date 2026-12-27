@@ -24,7 +24,7 @@ from jupyterlab_chat.ychat import YChat
 def _ws_model(tmp_path: Path) -> WsChatModel:
     (tmp_path / "chat.chat").write_text("{}")
     model = WsChatModel(path="chat.chat", root_dir=tmp_path)
-    model.load_from_file()
+    asyncio.run(model.load_from_file())
     return model
 
 

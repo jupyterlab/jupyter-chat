@@ -93,7 +93,7 @@ def test_keep_alive_blocks_free_on_last_client_gone(tmp_path):
     async def run():
         mgr = _make_manager(tmp_path)
         (tmp_path / "c.chat").write_text("{}")
-        model = mgr.ws_open("c.chat")
+        model = await mgr.ws_open("c.chat")
         chat_id = model.get_id()
 
         with model.keep_alive():
@@ -103,7 +103,7 @@ def test_keep_alive_blocks_free_on_last_client_gone(tmp_path):
 
         # Context exited and the last client already left -> the poller reclaims.
         mgr._last_activity_by_id[chat_id] = time.time() - 10_000
-        mgr._scan_freeable_chats()
+        await mgr._scan_freeable_chats()
         assert mgr.get(chat_id) is None
         mgr.stop()
 
@@ -114,17 +114,17 @@ def test_keep_alive_blocks_scan_reclaim(tmp_path):
     async def run():
         mgr = _make_manager(tmp_path)
         (tmp_path / "d.chat").write_text("{}")
-        model = mgr.ws_open("d.chat")
+        model = await mgr.ws_open("d.chat")
         chat_id = model.get_id()
         assert not model.handlers
 
         with model.keep_alive():
             mgr._last_activity_by_id[chat_id] = time.time() - 10_000  # stale
-            mgr._scan_freeable_chats()
+            await mgr._scan_freeable_chats()
             assert mgr.get(chat_id) is model  # kept alive despite inactivity
 
         mgr._last_activity_by_id[chat_id] = time.time() - 10_000
-        mgr._scan_freeable_chats()
+        await mgr._scan_freeable_chats()
         assert mgr.get(chat_id) is None
         mgr.stop()
 
@@ -145,7 +145,7 @@ def test_freed_model_is_garbage_collected(tmp_path):
     async def run():
         mgr = _make_manager(tmp_path)
         (tmp_path / "e.chat").write_text("{}")
-        model = mgr.ws_open("e.chat")
+        model = await mgr.ws_open("e.chat")
         chat_id = model.get_id()
         ref = weakref.ref(model)
         assert ref() is not None
@@ -171,7 +171,7 @@ def test_kept_alive_model_is_retained_in_memory(tmp_path):
     async def run():
         mgr = _make_manager(tmp_path)
         (tmp_path / "f.chat").write_text("{}")
-        model = mgr.ws_open("f.chat")
+        model = await mgr.ws_open("f.chat")
         chat_id = model.get_id()
         ref = weakref.ref(model)
 

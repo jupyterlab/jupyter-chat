@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from jupyter_core.utils import ensure_async
 from tornado.ioloop import PeriodicCallback
 from traitlets import Float
 from traitlets.config import LoggingConfigurable
@@ -41,6 +42,7 @@ from .websocket_model import WsChatModel
 
 if TYPE_CHECKING:
     from jupyter_server.serverapp import ServerApp
+    from jupyter_server.services.contents.manager import ContentsManager
 
     from .models import BaseChatModel
 
@@ -109,6 +111,12 @@ class ChatManager(LoggingConfigurable):
     @property
     def _root_dir(self) -> Path:
         return Path(self._settings.get("server_root_dir", ".")).expanduser().resolve()
+
+    @property
+    def _contents_manager(self) -> ContentsManager | None:
+        return getattr(self._serverapp, "contents_manager", None) or self._settings.get(
+            "contents_manager"
+        )
 
     # ------------------------------------------------------------------
     # Responsibility 1 -- event bus
@@ -204,7 +212,7 @@ class ChatManager(LoggingConfigurable):
         if self._rtc_enabled:
             existing = self._model_for_path(path)
             return existing
-        return self._get_or_create_ws(path)
+        return await self._get_or_create_ws(path)
 
     def _model_for_path(self, path: str) -> BaseChatModel | None:
         """Find the live model whose current path is ``path`` (linear scan over
@@ -217,8 +225,9 @@ class ChatManager(LoggingConfigurable):
     # ------------------------------------------------------------------
     # Responsibility 3 -- memory management
     # ------------------------------------------------------------------
-    def _scan_freeable_chats(self) -> None:
+    async def _scan_freeable_chats(self) -> None:
         now = time.time()
+        cm = self._contents_manager
         for chat_id in list(self._chats_by_id.keys()):
             model = self._chats_by_id.get(chat_id)
             if model is None:
@@ -226,7 +235,11 @@ class ChatManager(LoggingConfigurable):
             # Deletion: the backing file is gone (via ContentsManager/filesystem).
             # Use the model's live path so an in-band move (which updates the
             # model's tracked path) is not mistaken for a deletion.
-            if not (self._root_dir / model.get_path()).exists():
+            if cm is not None:
+                exists = bool(await ensure_async(cm.file_exists(model.get_path())))
+            else:
+                exists = (self._root_dir / model.get_path()).exists()
+            if not exists:
                 self._free(chat_id, ChatEventAction.DELETED)
                 continue
             # A WS model we own the memory for becomes freeable once it has been
@@ -259,11 +272,11 @@ class ChatManager(LoggingConfigurable):
     # ------------------------------------------------------------------
     # WebSocket transport hooks (called by WSChatHandler)
     # ------------------------------------------------------------------
-    def ws_open(self, path: str) -> WsChatModel:
+    async def ws_open(self, path: str) -> WsChatModel:
         """First/any client connecting to ``path``: get-or-create the model and
         (on first creation) emit ``opened``. Returns the model; the caller reads
         ``model.get_id()`` for the stable chat id."""
-        model = self._get_or_create_ws(path)
+        model = await self._get_or_create_ws(path)
         self._last_activity_by_id[model.get_id()] = time.time()
         return model
 
@@ -283,7 +296,7 @@ class ChatManager(LoggingConfigurable):
         if isinstance(model, WsChatModel) and model.inactive_and_empty:
             self._free(chat_id, ChatEventAction.CLOSED)
 
-    def _get_or_create_ws(self, path: str) -> WsChatModel:
+    async def _get_or_create_ws(self, path: str) -> WsChatModel:
         # Reuse the live model for this path if one exists (matched by current
         # path, so a renamed chat is still found). A cached model is the live
         # in-memory session: reuse it verbatim -- we do not reload from disk
@@ -296,8 +309,9 @@ class ChatManager(LoggingConfigurable):
             path=path,
             root_dir=self._root_dir,
             event_logger=self._event_logger,
+            contents_manager=self._contents_manager,
         )
-        model.load_from_file()
+        await model.load_from_file()
         chat_id = model.get_id()
         self._chats_by_id[chat_id] = model
         self._last_activity_by_id[chat_id] = time.time()
