@@ -19,7 +19,7 @@ const FILENAME = 'notifications.chat';
 const MSG_CONTENT = 'Hello World!';
 const USERNAME = USER.identity.username;
 
-test.skip('#notifications', () => {
+test.describe('#notifications', () => {
   const baseTime = 1714116341;
   const messagesCount = 15;
   const messagesList: any[] = [];
@@ -80,7 +80,7 @@ test.skip('#notifications', () => {
   );
 
   test.afterEach(async ({ page }) => {
-    guestPage.close();
+    await guestPage.close();
     if (await page.filebrowser.contents.fileExists(FILENAME)) {
       await page.filebrowser.contents.deleteFile(FILENAME);
     }
