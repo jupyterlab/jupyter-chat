@@ -263,3 +263,61 @@ describe('WebSocketHandler.setMetadata', () => {
     handler.dispose();
   });
 });
+
+describe('WebSocketHandler.initialize', () => {
+  const OriginalWebSocket = globalThis.WebSocket;
+  let urls: string[];
+
+  beforeEach(() => {
+    urls = [];
+    (globalThis as any).WebSocket = class {
+      constructor(url: string) {
+        urls.push(url);
+      }
+      close(): void {
+        // no-op
+      }
+    };
+  });
+
+  afterEach(() => {
+    globalThis.WebSocket = OriginalWebSocket;
+  });
+
+  function openedUrl(path: string, token = ''): string {
+    const model = makeModel();
+    const handler = new WebSocketHandler({
+      serverSettings: { wsUrl: 'ws://localhost:8888/', token } as any,
+      model
+    });
+    handler.setPath(path);
+    handler.initialize();
+    Signal.clearData(model);
+    handler.dispose();
+    return urls[0];
+  }
+
+  it('connects to a chat at the root', () => {
+    expect(openedUrl('test.chat')).toBe(
+      'ws://localhost:8888/api/chat/ws/test.chat'
+    );
+  });
+
+  it('keeps the slashes of a chat in a subfolder', () => {
+    expect(openedUrl('sub/dir/test.chat')).toBe(
+      'ws://localhost:8888/api/chat/ws/sub/dir/test.chat'
+    );
+  });
+
+  it('encodes special characters within each path segment', () => {
+    expect(openedUrl('my dir/a#b?c%d.chat')).toBe(
+      'ws://localhost:8888/api/chat/ws/my%20dir/a%23b%3Fc%25d.chat'
+    );
+  });
+
+  it('appends the token as a query parameter', () => {
+    expect(openedUrl('sub/test.chat', 'a b')).toBe(
+      'ws://localhost:8888/api/chat/ws/sub/test.chat?token=a%20b'
+    );
+  });
+});

@@ -283,7 +283,7 @@ export class WebSocketHandler {
   }
 
   private _openSocket(): void {
-    const wsUrl = `${URLExt.join(this._serverSettings.wsUrl, WS_PATH)}/${encodeURIComponent(this._path)}`;
+    const wsUrl = `${URLExt.join(this._serverSettings.wsUrl, WS_PATH)}/${URLExt.encodeParts(this._path)}`;
     const token = this._serverSettings.token;
     const url = token ? `${wsUrl}?token=${encodeURIComponent(token)}` : wsUrl;
 
